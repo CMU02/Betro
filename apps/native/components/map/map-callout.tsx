@@ -1,5 +1,5 @@
 import { NaverMapMarkerOverlay } from "@mj-studio/react-native-naver-map";
-import { View } from "react-native";
+import { useWindowDimensions, View } from "react-native";
 
 import { AppText } from "@/components/ui/app-text";
 import { useAppTheme } from "@/contexts/app-theme-context";
@@ -9,6 +9,8 @@ const CALLOUT_ANCHOR = { x: 0.5, y: 1 } as const;
 const CHAR_WIDTH = 13;
 /** 칩 좌우 패딩 10씩. */
 const CHIP_PADDING_X = 20;
+/** 칩이 화면 가장자리에 붙지 않도록 양쪽에서 비우는 폭의 합. */
+const SCREEN_MARGIN_TOTAL = 32;
 /** 칩 높이(줄 18 + 상하 패딩 4씩)와 꼬리가 칩 밖으로 나오는 만큼. */
 const CHIP_HEIGHT = 26;
 const TAIL_SIZE = 8;
@@ -49,7 +51,11 @@ export function MapCallout({
 	longitude,
 }: MapCalloutProps) {
 	const { isDark } = useAppTheme();
-	const width = Math.ceil(label.length * CHAR_WIDTH) + CHIP_PADDING_X;
+	const { width: screenWidth } = useWindowDimensions();
+	const width = Math.min(
+		Math.ceil(label.length * CHAR_WIDTH) + CHIP_PADDING_X,
+		screenWidth - SCREEN_MARGIN_TOTAL
+	);
 	const height = CHIP_HEIGHT + TAIL_OVERHANG + lift;
 	return (
 		<NaverMapMarkerOverlay
@@ -66,7 +72,7 @@ export function MapCallout({
 				style={{ height, width }}
 			>
 				<View
-					className="rounded-full bg-text-primary px-2.5 py-1"
+					className="max-w-full rounded-full bg-text-primary px-2.5 py-1"
 					style={SHADOW_STYLE}
 				>
 					<AppText

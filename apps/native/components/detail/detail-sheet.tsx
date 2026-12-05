@@ -93,29 +93,34 @@ export function DetailSheet({
 		onDetentChange?.(detent, screenHeight - detents[detent]);
 	}, [detent, detents, onDetentChange, screenHeight]);
 
-	const pan = Gesture.Pan()
-		.activeOffsetY(PAN_ACTIVE_OFFSET_Y)
-		.onBegin(() => {
-			"worklet";
-			dragStartY.value = translateY.value;
-		})
-		.onUpdate((event) => {
-			"worklet";
-			const next = dragStartY.value + event.translationY;
-			translateY.value = Math.min(
-				detents.collapsed,
-				Math.max(detents.full, next)
-			);
-		})
-		.onEnd((event, success) => {
-			"worklet";
-			// 취소됐으면 끌기 시작 위치의 단계로 돌아간다.
-			if (success) {
-				scheduleOnRN(release, translateY.value, event.velocityY);
-				return;
-			}
-			scheduleOnRN(release, dragStartY.value, 0);
-		});
+	// 매초 다시 그려도 끌기 도중 제스처가 다시 설정되지 않도록 고정한다.
+	const pan = useMemo(
+		() =>
+			Gesture.Pan()
+				.activeOffsetY(PAN_ACTIVE_OFFSET_Y)
+				.onBegin(() => {
+					"worklet";
+					dragStartY.value = translateY.value;
+				})
+				.onUpdate((event) => {
+					"worklet";
+					const next = dragStartY.value + event.translationY;
+					translateY.value = Math.min(
+						detents.collapsed,
+						Math.max(detents.full, next)
+					);
+				})
+				.onEnd((event, success) => {
+					"worklet";
+					// 취소됐으면 끌기 시작 위치의 단계로 돌아간다.
+					if (success) {
+						scheduleOnRN(release, translateY.value, event.velocityY);
+						return;
+					}
+					scheduleOnRN(release, dragStartY.value, 0);
+				}),
+		[detents, dragStartY, release, translateY]
+	);
 
 	const sheetStyle = useAnimatedStyle(() => ({
 		transform: [{ translateY: translateY.value }],

@@ -125,8 +125,8 @@ export function arrowSegments(
 		const center = fromM + (toM - fromM) * fraction;
 		const [piece] = spanSegments(
 			shape,
-			center - ARROW_HALF_LENGTH_M,
-			center + ARROW_HALF_LENGTH_M
+			Math.max(0, fromM, center - ARROW_HALF_LENGTH_M),
+			Math.min(toM, center + ARROW_HALF_LENGTH_M)
 		);
 		if (piece !== undefined) {
 			segments.push(piece);

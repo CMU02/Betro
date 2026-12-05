@@ -172,32 +172,34 @@ export function DetailMapScreen({
 			</NaverMapView>
 			{mapFailed && showMapControls ? (
 				<View
-					className="absolute right-0 left-0 items-center justify-center gap-2 px-8"
+					className="absolute right-0 left-0 items-center justify-center px-8"
 					pointerEvents="box-none"
 					style={failedStyle}
 				>
-					<FailedMapIcon
-						colorClassName="accent-icon-tertiary"
-						size={FAILED_ICON_SIZE}
-					/>
-					<AppText className="text-center" variant="bodyMStrong">
-						{t("detailMap.mapFailed.title")}
-					</AppText>
-					{mapFailed.body === undefined ? null : (
-						<AppText
-							className="text-center text-text-secondary"
-							variant="bodyS"
-						>
-							{mapFailed.body}
+					<View className="w-full items-center gap-2 rounded-2xl bg-bg-surface p-6">
+						<FailedMapIcon
+							colorClassName="accent-icon-tertiary"
+							size={FAILED_ICON_SIZE}
+						/>
+						<AppText className="text-center" variant="bodyMStrong">
+							{t("detailMap.mapFailed.title")}
 						</AppText>
-					)}
-					<AppButton
-						className="mt-2"
-						label={t("errorBoundary.retry")}
-						onPress={mapFailed.onRetry}
-						size="medium"
-						variant="secondary"
-					/>
+						{mapFailed.body === undefined ? null : (
+							<AppText
+								className="text-center text-text-secondary"
+								variant="bodyS"
+							>
+								{mapFailed.body}
+							</AppText>
+						)}
+						<AppButton
+							className="mt-2"
+							label={t("errorBoundary.retry")}
+							onPress={mapFailed.onRetry}
+							size="medium"
+							variant="secondary"
+						/>
+					</View>
 				</View>
 			) : null}
 			<View

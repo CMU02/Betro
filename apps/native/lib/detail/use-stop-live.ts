@@ -114,7 +114,7 @@ export function useStopLive(
 		queries: lines.map((line) => busRouteViewQuery(line, visible, queryClient)),
 	});
 	const mapQueries = useQueries({
-		queries: lines.map((line) => busRefMapQuery(line)),
+		queries: lines.map((line) => busRefMapQuery(line, visible)),
 	});
 	const snapshot = useBusSnapshot(visible);
 	// 도착은 1초마다 다시 센다. 폴링이 오래 실패하면 마지막 응답을 추정으로 내린다.

@@ -191,7 +191,7 @@ function FreshnessRow({
 }) {
 	const { live, showRunning, showTag } = freshness;
 	return (
-		<View className="flex-row items-center gap-3">
+		<View className="flex-row flex-wrap items-center gap-x-3 gap-y-1">
 			{showTag ? (
 				<StatusTag
 					kind={live ? "live" : "estimated"}
@@ -428,7 +428,7 @@ export default function BusRouteDetailScreen() {
 	useWatchLine(line, visible);
 	const viewQuery = useRouteView(line, visible);
 	const snapshot = useBusSnapshot(visible);
-	const mapQuery = useQuery(busRefMapQuery(line));
+	const mapQuery = useQuery(busRefMapQuery(line, visible));
 	// 도착은 1초마다 다시 센다. 폴링이 오래 실패하면 마지막 응답을 추정으로 내린다.
 	const now = useNowMs(visible);
 	const viewSnapshot = viewQuery.data;

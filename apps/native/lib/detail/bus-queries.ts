@@ -23,6 +23,7 @@ export function busRouteViewQuery(
 ) {
 	const queryKey = ["bus-detail", "view", line];
 	return {
+		enabled: visible,
 		queryFn: async () =>
 			settleBusRouteView(
 				queryClient.getQueryData<BusRouteViewSnapshot>(queryKey),
@@ -36,8 +37,9 @@ export function busRouteViewQuery(
 }
 
 /** 노선 참조 지도 쿼리. 버스 노선 화면과 정류장 화면이 같은 캐시 칸을 쓴다. */
-export function busRefMapQuery(line: string) {
+export function busRefMapQuery(line: string, enabled: boolean) {
 	return {
+		enabled,
 		queryFn: () => loadRefMap({ line, mode: "bus" }) as Promise<BusMap>,
 		queryKey: ["map", "ref", `bus:${line}`],
 		staleTime: MAP_REF_STALE_MS,

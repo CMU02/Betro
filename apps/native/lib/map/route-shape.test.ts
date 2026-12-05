@@ -76,3 +76,21 @@ it("arrowSegments places three short pieces along the span", () => {
 	}
 	expect(arrowSegments(shape, 500, 500)).toHaveLength(0);
 });
+
+it("arrowSegments stays inside a span shorter than 80m", () => {
+	const shape: [number, number][] = [
+		[127, 37],
+		[127.02, 37],
+	];
+	const fromM = 500;
+	const toM = 540;
+	const pieces = arrowSegments(shape, fromM, toM);
+	expect(pieces).toHaveLength(3);
+	const [clipped] = spanSegments(shape, fromM, toM);
+	for (const piece of pieces) {
+		for (const point of piece) {
+			expect(point[0]).toBeGreaterThanOrEqual(clipped?.[0]?.[0] ?? 0);
+			expect(point[0]).toBeLessThanOrEqual(clipped?.at(-1)?.[0] ?? 0);
+		}
+	}
+});

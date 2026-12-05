@@ -116,7 +116,7 @@ function RouteRow({
 		<ArrivalRow
 			eta={row.status?.text ?? ""}
 			leading={
-				<View className="w-13 items-start">
+				<View className="min-w-13 items-start">
 					<LineBadge
 						mode="bus"
 						name={row.shortName}
