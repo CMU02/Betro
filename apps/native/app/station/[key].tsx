@@ -25,6 +25,7 @@ import { useAppTheme } from "@/contexts/app-theme-context";
 import { fetchStationView, STATION_VIEW_MAX } from "@/lib/detail/detail-client";
 import {
 	stationEndedBody,
+	stationLinePaths,
 	stationMapTrains,
 	stationServiceEnded,
 	stationSummary,
@@ -53,7 +54,7 @@ import { lineColor } from "@/lib/map/line-color";
 import type { SubwayMap } from "@/lib/map/map-client";
 import { createMapRefCache } from "@/lib/map/map-client";
 import { nearbyMarkers } from "@/lib/map/nearby-markers";
-import { loadRefMap, MAP_REF_STALE_MS } from "@/lib/map/use-map-data";
+import { MAP_REF_STALE_MS, subwayRefMapQuery } from "@/lib/map/use-map-data";
 import { useNearbyTrains } from "@/lib/map/use-nearby-trains";
 import { usePreferences } from "@/lib/preferences/use-preferences";
 import {
@@ -70,7 +71,10 @@ const BackIcon = withUniwind(ChevronLeftIcon);
 
 const STAR_SIZE = 22;
 const ICON_SIZE = 20;
-const MAP_ZOOM = 15;
+/** 두세 역 밖에서 오는 열차까지 화면에 담는 확대 수준. */
+const MAP_ZOOM = 13.5;
+/** 역 이름표를 역 점 위로 띄운다. 기본 지도의 역 기호와 이름 글자를 가리지 않게 한다. */
+const CALLOUT_LIFT = 18;
 const MS_PER_SEC = 1000;
 /** 고른 노선의 선 두께와 다른 노선의 선 알파. */
 const SELECTED_LINE_WIDTH = 6;
@@ -97,12 +101,9 @@ function useLineMaps(lines: string[]): {
 	maps: Record<string, SubwayMap>;
 	states: Record<string, LineMapState>;
 } {
+	// 근처 열차(useNearbyTrains)와 같은 쿼리라 노선마다 한 번만 받고, 지도 실패 카드의 다시 시도가 도착 행도 고친다.
 	const queries = useQueries({
-		queries: lines.map((line) => ({
-			queryFn: () => loadRefMap({ line, mode: "subway" }),
-			queryKey: ["station-line-map", line],
-			staleTime: MAP_REF_STALE_MS,
-		})),
+		queries: lines.map((line) => subwayRefMapQuery(line)),
 	});
 	// 실패는 dataUpdatedAt을 바꾸지 않으므로 status와 실패 횟수도 함께 본다(안 그러면 loading에 머문다).
 	const signature = queries
@@ -405,7 +406,7 @@ function StationScreen({ station }: { station: SearchStation }) {
 	}, [nearby.trains, selectedLine, directions, themeMode]);
 	const linePaths = useMemo(
 		() =>
-			nearby.paths.map((path) => {
+			stationLinePaths(nearby.paths, selectedLine).map((path) => {
 				const selected = path.line === selectedLine;
 				const color = lineColor(
 					{ line: path.line, mode: "subway", name: "" },
@@ -497,6 +498,7 @@ function StationScreen({ station }: { station: SearchStation }) {
 						kind="subject"
 						label={station.name}
 						latitude={station.lat}
+						lift={CALLOUT_LIFT}
 						longitude={station.lng}
 					/>
 					<VehicleMarkers

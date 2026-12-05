@@ -27,10 +27,8 @@ import {
 } from "./nearby";
 import { branchForTrain, trainsNear, trainsOnLines } from "./nearby-trains";
 import {
-	loadRefMap,
-	MAP_REF_STALE_MS,
-	refKey,
 	SNAPSHOT_INTERVAL_MS,
+	subwayRefMapQuery,
 	useVisiblePoll,
 } from "./use-map-data";
 import { useMapVisible } from "./use-map-visible";
@@ -140,7 +138,7 @@ export function useNearbyTrains(
 ): {
 	/** 근처 지하철이 시간표 추정 모드인가(14). */
 	estimatedMode: boolean;
-	/** 노선 지도나 역 목록을 못 받았다. */
+	/** 노선 지도나 역 목록을 못 받았다. `include`가 있으면 그 노선 지도만 따진다. */
 	failed: boolean;
 	paths: NearbyPath[];
 	/** 실패한 노선 지도와 역 목록을 다시 받는다. */
@@ -170,15 +168,19 @@ export function useNearbyTrains(
 	);
 
 	const refQueries = useQueries({
-		queries: lines.map((line) => ({
-			queryFn: () => loadRefMap({ line, mode: "subway" }),
-			queryKey: ["map", "ref", refKey({ line, mode: "subway" })],
-			staleTime: MAP_REF_STALE_MS,
-		})),
+		queries: lines.map((line) => subwayRefMapQuery(line)),
 	});
+	// 항상 그릴 노선(`include`)이 있으면 그 노선 지도만 본다. 역 목록은 기기 저장본이 없어 오프라인에서 늘 실패하고,
+	// 근처 노선 하나가 실패해도 이 역 노선은 그려져 있으므로 지도 실패 안내로 덮지 않는다.
+	const includeLines = new Set(includeKey === "" ? [] : includeKey.split(","));
 	const failed =
 		here !== null &&
-		(stations.isError || refQueries.some((query) => query.isError));
+		(includeLines.size > 0
+			? refQueries.some(
+					(query, index) =>
+						query.isError && includeLines.has(lines[index] ?? "")
+				)
+			: stations.isError || refQueries.some((query) => query.isError));
 	const retry = () => {
 		if (stations.isError) {
 			stations.refetch();

@@ -4,6 +4,7 @@ import type { NearbyTrain } from "@/lib/map/use-nearby-trains";
 import type { StationViewDirection } from "./detail-client";
 import {
 	stationEndedBody,
+	stationLinePaths,
 	stationMapTrains,
 	stationServiceEnded,
 	stationSummary,
@@ -84,7 +85,7 @@ describe("stationMapTrains", () => {
 });
 
 describe("stationSummary", () => {
-	it("joins the first row of each direction", () => {
+	it("joins the first row of each direction with a slash", () => {
 		expect(
 			stationSummary([
 				direction("up", "성수 방면 (내선)", [
@@ -95,7 +96,20 @@ describe("stationSummary", () => {
 					{ text: "6분", trainNo: null },
 				]),
 			])
-		).toBe("성수 방면 (내선) 2분 14초 · 신도림 방면 (외선) 6분");
+		).toBe("성수 방면 (내선) 2분 14초 / 신도림 방면 (외선) 6분");
+	});
+
+	it("keeps a dot inside a direction label apart from the joiner", () => {
+		expect(
+			stationSummary([
+				direction("up", "내선순환 · 교대 방면", [
+					{ text: "4분", trainNo: null },
+				]),
+				direction("down", "외선순환 · 역삼 방면", [
+					{ text: "3분", trainNo: null },
+				]),
+			])
+		).toBe("내선순환 · 교대 방면 4분 / 외선순환 · 역삼 방면 3분");
 	});
 
 	it("skips directions without rows", () => {
@@ -164,5 +178,57 @@ describe("stationEndedBody", () => {
 		expect(stationEndedBody([up, down])).toBe(
 			"내일 첫차 성수 방면 05:30, 신도림 방면 05:35"
 		);
+	});
+});
+
+describe("stationLinePaths", () => {
+	const path = (
+		key: string,
+		line: string,
+		shape: [number, number][]
+	): { key: string; line: string; shape: [number, number][] } => ({
+		key,
+		line,
+		shape,
+	});
+	const short: [number, number][] = [
+		[127, 37.5],
+		[127.01, 37.5],
+	];
+	const long: [number, number][] = [
+		[127, 37.5],
+		[127.05, 37.5],
+	];
+
+	it("keeps every branch of the selected line", () => {
+		const paths = [
+			path("2:a", "2", short),
+			path("2:b", "2", long),
+			path("sb:a", "sb", short),
+		];
+		expect(
+			stationLinePaths(paths, "2")
+				.filter((entry) => entry.line === "2")
+				.map((entry) => entry.key)
+		).toEqual(["2:a", "2:b"]);
+	});
+
+	it("draws one path per other line, the longest", () => {
+		const paths = [
+			path("sb:a", "sb", short),
+			path("sb:b", "sb", long),
+			path("sb:c", "sb", short),
+			path("2:a", "2", short),
+			path("3:a", "3", short),
+		];
+		expect(
+			stationLinePaths(paths, "2")
+				.filter((entry) => entry.line !== "2")
+				.map((entry) => entry.key)
+		).toEqual(["sb:b", "3:a"]);
+	});
+
+	it("returns nothing for no paths", () => {
+		expect(stationLinePaths([], "2")).toEqual([]);
 	});
 });

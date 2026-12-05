@@ -1,9 +1,11 @@
 import { t } from "@/lib/i18n/t";
+import { cumulativeM } from "@/lib/map/motion";
 import type { NearbyTrain } from "@/lib/map/use-nearby-trains";
 import type { StationViewDirection } from "./detail-client";
 import type { StationDirectionRow } from "./station-model";
 
-const SUMMARY_SEPARATOR = " · ";
+/** 방면 이름에 이미 "내선순환 · 교대 방면"처럼 가운뎃점이 있어 방면 사이는 빗금으로 가른다. */
+const SUMMARY_SEPARATOR = " / ";
 
 /** 도착 행의 열차 번호로 찾은, 이 역으로 오는 열차. 같은 열차가 여러 방향에 있으면 첫 방향만 쓴다. */
 export function stationMapTrains(
@@ -28,6 +30,29 @@ export function stationMapTrains(
 		}
 	}
 	return result;
+}
+
+/**
+ * 역 지도에 그릴 노선 선. 고른 노선은 지선·방향 선을 모두 두고, 다른 노선은 가장 긴 선 하나만 남긴다.
+ * 한 노선의 선 여러 개가 겹치면 옅은 알파가 쌓여 진하게 보이기 때문이다.
+ */
+export function stationLinePaths<
+	P extends { line: string; shape: readonly (readonly [number, number])[] },
+>(paths: readonly P[], selectedLine: string): P[] {
+	const selected: P[] = [];
+	const longest = new Map<string, { length: number; path: P }>();
+	for (const path of paths) {
+		if (path.line === selectedLine) {
+			selected.push(path);
+			continue;
+		}
+		const length = cumulativeM(path.shape).at(-1) ?? 0;
+		const current = longest.get(path.line);
+		if (current === undefined || length > current.length) {
+			longest.set(path.line, { length, path });
+		}
+	}
+	return [...[...longest.values()].map((entry) => entry.path), ...selected];
 }
 
 /** 접힘 시트의 한 줄. 방면마다 가장 빠른 도착을 잇는다. */
