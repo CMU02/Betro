@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import type { BusMap, BusSnapshotVehicle } from "@/lib/map/map-client";
-import { busRouteModel, lineVehicles } from "./bus-route-model";
+import { busRouteModel, directionSpanM, lineVehicles } from "./bus-route-model";
 import type { BusRouteViewResponse } from "./detail-client";
 
 const NOW = Date.UTC(2026, 10, 24, 3, 0);
@@ -237,5 +237,35 @@ describe("lineVehicles", () => {
 	it("이 노선 차량만 남긴다", () => {
 		const list = [vehicle("A", 2), vehicle("X", 3, { routeId: "999" })];
 		expect(lineVehicles(map, list).map((entry) => entry.vehId)).toEqual(["A"]);
+	});
+});
+
+describe("directionSpanM", () => {
+	const spanMap: BusMap = {
+		...map,
+		shape: [
+			[127, 37],
+			[127.01, 37],
+			[127.02, 37],
+		],
+		stops: [
+			{ ...stop(1, "강남"), lng: 127 },
+			{ ...stop(2, "강남"), lng: 127.005 },
+			{ ...stop(3, "신사"), lng: 127.01 },
+			{ ...stop(4, "신사"), lng: 127.02 },
+		],
+	};
+
+	it("splits the line at the first stop of the next direction", () => {
+		const first = directionSpanM(spanMap, "강남");
+		const second = directionSpanM(spanMap, "신사");
+		expect(first?.fromM).toBe(0);
+		expect(first?.toM).toBeCloseTo(second?.fromM ?? -1, 0);
+		expect(second?.toM).toBeGreaterThan(second?.fromM ?? 0);
+	});
+
+	it("is null without a direction", () => {
+		expect(directionSpanM(spanMap, null)).toBeNull();
+		expect(directionSpanM(spanMap, "없음")).toBeNull();
 	});
 });

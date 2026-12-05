@@ -1,6 +1,6 @@
 import { expect, it } from "bun:test";
 import { cumulativeM } from "./motion";
-import { regionOf, spanSegments, toCoords } from "./route-shape";
+import { arrowSegments, regionOf, spanSegments, toCoords } from "./route-shape";
 
 const LINE: [number, number][] = [
 	[127, 37],
@@ -62,4 +62,17 @@ it("region keeps a minimum size around a single point and is null without points
 		(region?.latitude ?? 0) + (region?.latitudeDelta ?? 0) / 2
 	).toBeCloseTo(37, 6);
 	expect(regionOf([], 0.1)).toBeNull();
+});
+
+it("arrowSegments places three short pieces along the span", () => {
+	const shape: [number, number][] = [
+		[127, 37],
+		[127.02, 37],
+	];
+	const pieces = arrowSegments(shape, 0, 1000);
+	expect(pieces).toHaveLength(3);
+	for (const piece of pieces) {
+		expect(piece.length).toBeGreaterThanOrEqual(2);
+	}
+	expect(arrowSegments(shape, 500, 500)).toHaveLength(0);
 });

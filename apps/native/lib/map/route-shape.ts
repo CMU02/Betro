@@ -105,3 +105,32 @@ export function regionOf(
 		longitudeDelta,
 	};
 }
+
+/** 노선 구간 `[fromM, toM]` 위에 방향 화살표를 놓는 지점(구간 길이 비율). */
+const ARROW_FRACTIONS = [0.25, 0.5, 0.75] as const;
+/** 화살표 한 개가 덮는 앞뒤 길이(m). */
+const ARROW_HALF_LENGTH_M = 40;
+
+/** 구간의 25%·50%·75% 지점마다 앞뒤 40m를 잘라 낸 짧은 선들. 진행 방향은 선의 방향이다. */
+export function arrowSegments(
+	shape: readonly LngLat[],
+	fromM: number,
+	toM: number
+): LngLat[][] {
+	const segments: LngLat[][] = [];
+	if (toM <= fromM) {
+		return segments;
+	}
+	for (const fraction of ARROW_FRACTIONS) {
+		const center = fromM + (toM - fromM) * fraction;
+		const [piece] = spanSegments(
+			shape,
+			center - ARROW_HALF_LENGTH_M,
+			center + ARROW_HALF_LENGTH_M
+		);
+		if (piece !== undefined) {
+			segments.push(piece);
+		}
+	}
+	return segments;
+}

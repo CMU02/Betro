@@ -15,7 +15,7 @@ export const ko = {
 		loading: "노선 정보를 불러오는 중이에요",
 		lowFloor: "저상",
 		nextStop: "다음 정류장",
-		notice: "버스 위치는 실시간으로 갱신돼요",
+		notice: "버스 위치는 실시간 위치 사이를 노선을 따라 이어서 보여 줘요",
 		route: "운행 경로",
 		running: "{n}대 운행 중",
 		title: "{shortName}번",

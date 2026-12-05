@@ -1,5 +1,6 @@
 import { vehicleRouteKey } from "@/lib/map/leg-vehicles";
 import type { BusMap, BusSnapshotVehicle } from "@/lib/map/map-client";
+import { createBusTrack, cumulativeM } from "@/lib/map/motion";
 import {
 	arrivalStatus,
 	type EtaStatus,
@@ -197,4 +198,39 @@ export function busRouteModel(input: {
 		selectedVehicle: selectedVehicleOf({ now, view }, ordered, selectedVehicle),
 		stops,
 	};
+}
+
+/**
+ * 고른 방향이 지나는 노선 위 거리 구간 `[fromM, toM]`. 첫 방향은 선의 처음부터, 마지막 방향은 선의 끝까지다.
+ * 방향 이름이 없거나 선이 없으면 null이다.
+ */
+export function directionSpanM(
+	map: BusMap,
+	direction: string | null
+): { fromM: number; toM: number } | null {
+	const track = createBusTrack(map);
+	if (direction === null || track === null) {
+		return null;
+	}
+	const totalM = cumulativeM(map.shape).at(-1) ?? 0;
+	const ordered = withDirections(map);
+	const first = ordered.findIndex((entry) => entry.direction === direction);
+	if (first < 0) {
+		return null;
+	}
+	const next = ordered.findIndex(
+		(entry, index) => index > first && entry.direction !== direction
+	);
+	const startsLine = ordered
+		.slice(0, first)
+		.every((entry) => entry.direction === null);
+	const fromM = startsLine
+		? 0
+		: (track.stopDistanceBySeq.get(ordered[first]?.seq ?? -1) ?? 0);
+	const nextSeq = next < 0 ? undefined : ordered[next]?.seq;
+	const toM =
+		nextSeq === undefined
+			? totalM
+			: (track.stopDistanceBySeq.get(nextSeq) ?? totalM);
+	return toM > fromM ? { fromM, toM } : null;
 }
