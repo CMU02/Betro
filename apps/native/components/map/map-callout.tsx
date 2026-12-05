@@ -30,6 +30,8 @@ export interface MapCalloutProps {
 	kind: "subject";
 	label: string;
 	latitude: number;
+	/** 이름표를 좌표에서 이만큼 위로 띄운다(같은 자리에 핀이 있을 때). */
+	lift?: number;
 	longitude: number;
 }
 
@@ -38,9 +40,14 @@ export interface MapCalloutProps {
  * iOS는 이 뷰를 한 번만 찍으므로 글자가 바뀌면 `key`로 그림을 다시 만든다(vehicle-markers.tsx 참고).
  * 칩에는 테두리가 없어 `overflow-hidden`이 필요 없고, 그림자가 잘리지 않게 두지 않는다.
  */
-export function MapCallout({ label, latitude, longitude }: MapCalloutProps) {
+export function MapCallout({
+	label,
+	lift = 0,
+	latitude,
+	longitude,
+}: MapCalloutProps) {
 	const width = Math.ceil(label.length * CHAR_WIDTH) + CHIP_PADDING_X;
-	const height = CHIP_HEIGHT + TAIL_OVERHANG;
+	const height = CHIP_HEIGHT + TAIL_OVERHANG + lift;
 	return (
 		<NaverMapMarkerOverlay
 			anchor={CALLOUT_ANCHOR}

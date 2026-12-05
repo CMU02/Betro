@@ -772,13 +772,14 @@ export const ko = {
 		favoriteRemove: "즐겨찾기 해제",
 		loading: "노선 정보를 불러오는 중이에요",
 		noRoutes: "지나는 노선 정보가 없어요",
-		notice: "버스 노선을 누르면 실시간 도착을 볼 수 있어요",
+		notice: "실시간 도착은 노선 최대 6개까지 보여 드려요",
 		retry: "다시 시도",
 		routes: "지나는 노선",
 		unavailable: {
 			body: "인터넷 연결을 확인하고 다시 시도해 주세요",
 			title: "노선 정보를 불러오지 못했어요",
 		},
+		updated: "{seconds}초 전 갱신",
 	},
 	tabs: {
 		commute: "출퇴근",
