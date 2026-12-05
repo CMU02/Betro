@@ -30,6 +30,7 @@ import { StatusTag } from "@/components/ui/status-tag";
 import { TopBar } from "@/components/ui/top-bar";
 import { useAppTheme } from "@/contexts/app-theme-context";
 import { busFreshnessOf } from "@/lib/detail/bus-freshness";
+import { busRefMapQuery, busRouteViewQuery } from "@/lib/detail/bus-queries";
 import {
 	type BusRouteModel,
 	type BusTimelineStop,
@@ -37,15 +38,10 @@ import {
 	lineVehicles,
 } from "@/lib/detail/bus-route-model";
 import {
-	type BusRouteViewSnapshot,
 	busRouteUnavailable,
 	busRouteViewAt,
-	settleBusRouteView,
 } from "@/lib/detail/bus-route-view-poll";
-import {
-	type BusRouteViewResponse,
-	fetchBusRouteView,
-} from "@/lib/detail/detail-client";
+import type { BusRouteViewResponse } from "@/lib/detail/detail-client";
 import { useBusMarkers } from "@/lib/detail/use-bus-markers";
 import { useBusSnapshot } from "@/lib/detail/use-bus-snapshot";
 import { useNowMs } from "@/lib/detail/use-now-ms";
@@ -59,8 +55,6 @@ import { lineColor } from "@/lib/map/line-color";
 import type { BusMap, BusSnapshotVehicle } from "@/lib/map/map-client";
 import { mapThemeProps } from "@/lib/map/map-theme";
 import { cumulativeM } from "@/lib/map/motion";
-import { loadRefMap, MAP_REF_STALE_MS } from "@/lib/map/use-map-data";
-import { serverClient } from "@/lib/server/app-server";
 import type { EtaStatus } from "@/lib/transit/eta-status";
 import { hexWithAlpha, type ThemeMode } from "@/theme/tokens";
 
@@ -73,8 +67,6 @@ const MAP_HEIGHT = 220;
 const BUS_ICON_SIZE = 16;
 const BOTTOM_PADDING = 16;
 const FAINT_LINE_OPACITY = 0.35;
-/** 노선 보기는 30초마다 다시 받는다. 서버는 60초 캐시라 상류 호출은 늘지 않는다. */
-const VIEW_POLL_MS = 30_000;
 const MAP_STYLE = { height: MAP_HEIGHT } as const;
 const NO_VEHICLES: BusSnapshotVehicle[] = [];
 const NO_DIRECTIONS: string[] = [];
@@ -108,18 +100,7 @@ function useWatchLine(line: string, visible: boolean) {
 /** 서버가 모르는 노선(경기·인천 포함)이면 invalid다. 폴링 실패는 마지막 값과 받은 시각을 둔다. */
 function useRouteView(line: string, visible: boolean) {
 	const queryClient = useQueryClient();
-	const queryKey = ["bus-detail", "view", line];
-	return useQuery({
-		queryFn: async () =>
-			settleBusRouteView(
-				queryClient.getQueryData<BusRouteViewSnapshot>(queryKey),
-				await fetchBusRouteView(serverClient, line),
-				Date.now()
-			),
-		queryKey,
-		refetchInterval: visible ? VIEW_POLL_MS : false,
-		staleTime: 0,
-	});
+	return useQuery(busRouteViewQuery(line, visible, queryClient));
 }
 
 function RouteMap({
@@ -425,11 +406,7 @@ export default function BusRouteDetailScreen() {
 	useWatchLine(line, visible);
 	const viewQuery = useRouteView(line, visible);
 	const snapshot = useBusSnapshot(visible);
-	const mapQuery = useQuery({
-		queryFn: () => loadRefMap({ line, mode: "bus" }) as Promise<BusMap>,
-		queryKey: ["map", "ref", `bus:${line}`],
-		staleTime: MAP_REF_STALE_MS,
-	});
+	const mapQuery = useQuery(busRefMapQuery(line));
 	// 도착은 1초마다 다시 센다. 폴링이 오래 실패하면 마지막 응답을 추정으로 내린다.
 	const now = useNowMs(visible);
 	const viewSnapshot = viewQuery.data;

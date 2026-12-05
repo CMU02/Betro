@@ -18,20 +18,11 @@ import {
 	createBusTrack,
 	type MotionState,
 } from "@/lib/map/motion";
-import { loadRefMap, MAP_REF_STALE_MS } from "@/lib/map/use-map-data";
-import { serverClient } from "@/lib/server/app-server";
 import { arrivalStatus } from "@/lib/transit/eta-status";
+import { busRefMapQuery, busRouteViewQuery } from "./bus-queries";
 import { lineVehicles } from "./bus-route-model";
-import {
-	type BusRouteViewSnapshot,
-	busRouteViewAt,
-	settleBusRouteView,
-} from "./bus-route-view-poll";
-import {
-	type BusRouteViewResponse,
-	fetchBusRouteView,
-	type StopRoutes,
-} from "./detail-client";
+import { busRouteViewAt } from "./bus-route-view-poll";
+import type { BusRouteViewResponse, StopRoutes } from "./detail-client";
 import { stopArrival, stopLiveRows, stopWatchLines } from "./stop-live";
 import { type StopRouteRow, stopModel } from "./stop-model";
 import { advanceBusMarkers } from "./use-bus-markers";
@@ -39,8 +30,6 @@ import { useBusSnapshot } from "./use-bus-snapshot";
 import { useNowMs } from "./use-now-ms";
 
 const WATCH_OWNER = "stop-detail";
-/** 노선 보기는 30초마다 다시 받는다. 서버는 60초 캐시라 상류 호출은 늘지 않는다. */
-const VIEW_POLL_MS = 30_000;
 const CAPTION_SEPARATOR = "\n";
 const CAPTION_FIELD = "\t";
 const NO_ROUTES: StopRoutes["routes"] = [];
@@ -117,27 +106,10 @@ export function useStopLive(
 	useWatchLines(lines, visible);
 
 	const viewQueries = useQueries({
-		queries: lines.map((line) => {
-			const queryKey = ["bus-detail", "view", line];
-			return {
-				queryFn: async () =>
-					settleBusRouteView(
-						queryClient.getQueryData<BusRouteViewSnapshot>(queryKey),
-						await fetchBusRouteView(serverClient, line),
-						Date.now()
-					),
-				queryKey,
-				refetchInterval: visible ? VIEW_POLL_MS : false,
-				staleTime: 0,
-			};
-		}),
+		queries: lines.map((line) => busRouteViewQuery(line, visible, queryClient)),
 	});
 	const mapQueries = useQueries({
-		queries: lines.map((line) => ({
-			queryFn: () => loadRefMap({ line, mode: "bus" }) as Promise<BusMap>,
-			queryKey: ["map", "ref", `bus:${line}`],
-			staleTime: MAP_REF_STALE_MS,
-		})),
+		queries: lines.map((line) => busRefMapQuery(line)),
 	});
 	const snapshot = useBusSnapshot(visible);
 	// 도착은 1초마다 다시 센다. 폴링이 오래 실패하면 마지막 응답을 추정으로 내린다.

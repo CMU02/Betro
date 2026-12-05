@@ -38,7 +38,6 @@ import { loadSearchIndex } from "@/lib/search/search-client";
 import { stopSubtitleKey } from "@/lib/search/search-view-model";
 import { serverClient } from "@/lib/server/app-server";
 import type { EtaStatus } from "@/lib/transit/eta-status";
-import { TRANSIT_COLORS } from "@/theme/tokens";
 
 const Star = withUniwind(StarIcon);
 const BackIcon = withUniwind(ChevronLeftIcon);
@@ -60,9 +59,6 @@ const PIN_TAIL_STYLE = {
 	transform: [{ rotate: "45deg" }],
 	width: 8,
 } as const;
-const BUS_BLUE = TRANSIT_COLORS["bus/trunk"];
-const PIN_HEAD_STYLE = { borderColor: BUS_BLUE } as const;
-const PIN_TAIL_FILL = { backgroundColor: BUS_BLUE } as const;
 
 const stopRefCache = createMapRefCache(Storage);
 
@@ -91,13 +87,13 @@ function StopPin({ lat, lng }: { lat: number; lng: number }) {
 				key="stop-pin"
 				style={{ height: PIN_HEIGHT, width: PIN_SIZE }}
 			>
-				<View
-					className="size-8 items-center justify-center overflow-hidden rounded-full border-[3px] bg-white"
-					style={PIN_HEAD_STYLE}
-				>
-					<BusIcon color={BUS_BLUE} size={PIN_BUS_ICON_SIZE} />
+				<View className="size-8 items-center justify-center overflow-hidden rounded-full border-[3px] border-transit-bus-trunk bg-white">
+					<BusIcon
+						colorClassName="accent-transit-bus-trunk"
+						size={PIN_BUS_ICON_SIZE}
+					/>
 				</View>
-				<View style={[PIN_TAIL_STYLE, PIN_TAIL_FILL]} />
+				<View className="bg-transit-bus-trunk" style={PIN_TAIL_STYLE} />
 			</View>
 		</NaverMapMarkerOverlay>
 	);
