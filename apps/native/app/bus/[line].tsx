@@ -32,7 +32,7 @@ import {
 	type BusRouteModel,
 	type BusTimelineStop,
 	busRouteModel,
-	directionSpanM,
+	directionSpansM,
 	lineVehicles,
 } from "@/lib/detail/bus-route-model";
 import {
@@ -72,6 +72,7 @@ const SEOUL_CAMERA = {
 } as const;
 const BUS_ICON_SIZE = 16;
 const FAINT_LINE_OPACITY = 0.35;
+const NO_SPANS: { fromM: number; toM: number }[] = [];
 const NO_VEHICLES: BusSnapshotVehicle[] = [];
 const NO_DIRECTIONS: string[] = [];
 
@@ -466,29 +467,34 @@ export default function BusRouteDetailScreen() {
 	const running = model === null ? 0 : markers.length;
 
 	const direction = model?.direction ?? null;
-	// 고른 방향만 진하게, 나머지(반대 방향)는 옅은 선으로 남는다. 방향 이름이 없으면 노선 전체가 진하다.
-	const span = useMemo(() => {
+	// 고른 방향의 구간들만 진하게, 나머지(반대 방향)는 옅은 선으로 남는다. 방향 이름이 없으면 노선 전체가 진하다.
+	const spans = useMemo(() => {
 		if (map === null) {
-			return null;
+			return NO_SPANS;
 		}
-		const total = cumulativeM(map.shape).at(-1) ?? 0;
-		return directionSpanM(map, direction) ?? { fromM: 0, toM: total };
+		const found = directionSpansM(map, direction);
+		if (found.length > 0) {
+			return found;
+		}
+		return [{ fromM: 0, toM: cumulativeM(map.shape).at(-1) ?? 0 }];
 	}, [map, direction]);
 	const lines = useMemo(
 		() =>
-			map === null || span === null
+			map === null
 				? []
-				: [
-						{
-							alightM: span.toM,
-							boardM: span.fromM,
+				: spans.map((span, index) => ({
+						alightM: span.toM,
+						boardM: span.fromM,
+						color,
+						// 옅은 전체 선은 한 번만 그려야 겹쳐 진해지지 않는다.
+						faintColor: hexWithAlpha(
 							color,
-							faintColor: hexWithAlpha(color, FAINT_LINE_OPACITY),
-							key: map.line,
-							shape: map.shape,
-						},
-					],
-		[map, span, color]
+							index === 0 ? FAINT_LINE_OPACITY : 0
+						),
+						key: `${map.line}:${span.fromM}`,
+						shape: map.shape,
+					})),
+		[map, spans, color]
 	);
 	const camera = useMemo(() => {
 		const region =
@@ -519,7 +525,8 @@ export default function BusRouteDetailScreen() {
 	if (busRouteUnavailable(viewSnapshot)) {
 		return <BusFallback unavailable />;
 	}
-	if (map === null && !mapQuery.isError) {
+	// 다시 받는 중에는 isError가 풀리므로, 실패한 적이 없을 때만 전체 화면 로딩을 쓴다.
+	if (map === null && mapQuery.errorUpdateCount === 0) {
 		return <BusFallback unavailable={false} />;
 	}
 	const freshness = busFreshnessOf({
@@ -535,14 +542,17 @@ export default function BusRouteDetailScreen() {
 			key={map === null ? "no-map" : "map"}
 			mapFailed={mapFailed}
 			overlays={
-				map === null || span === null ? null : (
+				map === null ? null : (
 					<>
 						<RouteLines legs={lines} />
-						<DirectionArrows
-							fromM={span.fromM}
-							shape={map.shape}
-							toM={span.toM}
-						/>
+						{spans.map((span) => (
+							<DirectionArrows
+								fromM={span.fromM}
+								key={span.fromM}
+								shape={map.shape}
+								toM={span.toM}
+							/>
+						))}
 						<VehicleMarkers
 							onPress={pickVehicle}
 							selectedKey={selectedVehicleId}

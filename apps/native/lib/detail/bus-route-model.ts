@@ -201,36 +201,41 @@ export function busRouteModel(input: {
 }
 
 /**
- * 고른 방향이 지나는 노선 위 거리 구간 `[fromM, toM]`. 첫 방향은 선의 처음부터, 마지막 방향은 선의 끝까지다.
- * 방향 이름이 없거나 선이 없으면 null이다.
+ * 고른 방향이 지나는 노선 위 거리 구간들 `[fromM, toM]`. 같은 방향 이름이 떨어져 되풀이되면 구간이 여럿이다.
+ * 선의 처음부터 첫 이름 있는 정류장 앞까지는 첫 방향에 붙고, 마지막 방향은 선의 끝까지다.
+ * 방향 이름이 없거나 선이 없거나 길이가 없는 구간(`toM <= fromM`)이면 빈 배열이다.
  */
-export function directionSpanM(
+export function directionSpansM(
 	map: BusMap,
 	direction: string | null
-): { fromM: number; toM: number } | null {
+): { fromM: number; toM: number }[] {
 	const track = createBusTrack(map);
 	if (direction === null || track === null) {
-		return null;
+		return [];
 	}
 	const totalM = cumulativeM(map.shape).at(-1) ?? 0;
 	const ordered = withDirections(map);
-	const first = ordered.findIndex((entry) => entry.direction === direction);
-	if (first < 0) {
-		return null;
+	const distanceOf = (at: number): number =>
+		track.stopDistanceBySeq.get(ordered[at]?.seq ?? -1) ?? 0;
+	const spans: { fromM: number; toM: number }[] = [];
+	let index = 0;
+	while (index < ordered.length) {
+		const runDirection = ordered[index]?.direction;
+		let end = index + 1;
+		while (end < ordered.length && ordered[end]?.direction === runDirection) {
+			end += 1;
+		}
+		if (runDirection === direction) {
+			const startsLine = ordered
+				.slice(0, index)
+				.every((entry) => entry.direction === null);
+			const fromM = startsLine ? 0 : distanceOf(index);
+			const toM = end >= ordered.length ? totalM : distanceOf(end);
+			if (toM > fromM) {
+				spans.push({ fromM, toM });
+			}
+		}
+		index = end;
 	}
-	const next = ordered.findIndex(
-		(entry, index) => index > first && entry.direction !== direction
-	);
-	const startsLine = ordered
-		.slice(0, first)
-		.every((entry) => entry.direction === null);
-	const fromM = startsLine
-		? 0
-		: (track.stopDistanceBySeq.get(ordered[first]?.seq ?? -1) ?? 0);
-	const nextSeq = next < 0 ? undefined : ordered[next]?.seq;
-	const toM =
-		nextSeq === undefined
-			? totalM
-			: (track.stopDistanceBySeq.get(nextSeq) ?? totalM);
-	return toM > fromM ? { fromM, toM } : null;
+	return spans;
 }
