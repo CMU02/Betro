@@ -88,10 +88,15 @@ const VehicleMarker = memo(function VehicleMarkerView({
 			width={size}
 			zIndex={selected ? SELECTED_Z_INDEX : 0}
 		>
-			{/* 생김새가 바뀌는 값을 key로 넘겨야 SDK가 마커 그림을 다시 만든다. */}
+			{/*
+			 * 생김새가 바뀌는 값을 key로 넘겨야 SDK가 마커 그림을 다시 만든다.
+			 * overflow-hidden은 빼면 안 된다. iOS는 이 뷰를 renderInContext로 한 번 찍는데, 클리핑 없이 테두리가 있으면
+			 * RN이 배경·테두리를 zPosition이 음수인 하위 레이어로 그리고, renderInContext는 zPosition을 무시해
+			 * 그 배경이 아이콘을 덮는다(선택한 마커의 아이콘이 사라지던 원인). 클리핑하면 layer 자체의 배경·테두리를 쓴다.
+			 */}
 			<View
 				className={cn(
-					"items-center justify-center rounded-sm",
+					"items-center justify-center overflow-hidden rounded-sm",
 					selected ? "size-9 border-2 border-accent-primary" : "size-7"
 				)}
 				collapsable={false}
