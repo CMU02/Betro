@@ -23,7 +23,12 @@ import { busRefMapQuery, busRouteViewQuery } from "./bus-queries";
 import { lineVehicles } from "./bus-route-model";
 import { busRouteViewAt } from "./bus-route-view-poll";
 import type { BusRouteViewResponse, StopRoutes } from "./detail-client";
-import { stopArrival, stopLiveRows, stopWatchLines } from "./stop-live";
+import {
+	approachingVehicles,
+	stopArrival,
+	stopLiveRows,
+	stopWatchLines,
+} from "./stop-live";
 import { type StopRouteRow, stopModel } from "./stop-model";
 import { advanceBusMarkers } from "./use-bus-markers";
 import { useBusSnapshot } from "./use-bus-snapshot";
@@ -81,7 +86,7 @@ function parseCaptions(key: string): Map<string, string> {
 
 /**
  * 정류장 상세의 실시간. 즐겨찾기 노선을 먼저 최대 6개 관측해 노선 행의 도착을 실시간으로 바꾸고,
- * 그 노선의 버스를 지도 마커로 만든다. 마커 캡션은 노선마다 다음에 도착하는 차량에만 붙는다.
+ * 그 노선에서 이 정류장으로 오는 버스(노선마다 가까운 몇 대)를 지도 마커로 만든다. 마커 캡션은 노선마다 다음에 도착하는 차량에만 붙는다.
  */
 export function useStopLive(
 	stop: StopRoutes | null,
@@ -175,12 +180,16 @@ export function useStopLive(
 		return built;
 	}, [lines, routes, mode, mapSignature]);
 
+	// 노선마다 이 정류장으로 오는 차량만, 가까운 순으로 몇 대만 그린다.
 	const layerVehicles = useMemo(
 		() =>
 			layers.map((layer) =>
 				snapshot === null
 					? NO_VEHICLES
-					: lineVehicles(layer.map, snapshot.vehicles)
+					: approachingVehicles(
+							lineVehicles(layer.map, snapshot.vehicles),
+							layer.seq
+						)
 			),
 		[layers, snapshot]
 	);

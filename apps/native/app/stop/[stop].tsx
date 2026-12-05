@@ -21,6 +21,7 @@ import { InlineNotice } from "@/components/ui/inline-notice";
 import { OfflineNotice } from "@/components/ui/offline-notice";
 import { Section } from "@/components/ui/section";
 import { StatusTag } from "@/components/ui/status-tag";
+import { useAppTheme } from "@/contexts/app-theme-context";
 import { fetchStopRoutes, type StopRoutes } from "@/lib/detail/detail-client";
 import type { StopRouteRow } from "@/lib/detail/stop-model";
 import { useScreenVisible } from "@/lib/detail/use-screen-visible";
@@ -45,7 +46,8 @@ const BusIcon = withUniwind(BusFrontIcon);
 
 const STAR_SIZE = 22;
 const ICON_SIZE = 20;
-const MAP_ZOOM = 16;
+/** 몇 정류장 앞에서 오는 버스까지 화면에 담는 확대 수준. */
+const MAP_ZOOM = 15;
 const MS_PER_SEC = 1000;
 /** 정류장 핀: 흰 머리 32 + 아래 꼬리, 이름표는 핀 위로 띄운다. */
 const PIN_SIZE = 32;
@@ -70,9 +72,10 @@ const TAG_KEY: Record<EtaStatus["kind"], MessageKey> = {
 
 /**
  * 정류장 핀. iOS는 마커 뷰를 한 번만 찍으므로 테두리 있는 머리에 `overflow-hidden`을 주고,
- * 그림이 바뀌지 않으니 `key`를 고정한다.
+ * 테마가 바뀔 때만 `key`로 그림을 다시 만든다.
  */
 function StopPin({ lat, lng }: { lat: number; lng: number }) {
+	const { isDark } = useAppTheme();
 	return (
 		<NaverMapMarkerOverlay
 			anchor={PIN_ANCHOR}
@@ -84,7 +87,7 @@ function StopPin({ lat, lng }: { lat: number; lng: number }) {
 			<View
 				className="items-center"
 				collapsable={false}
-				key="stop-pin"
+				key={`stop-pin/${isDark ? "dark" : "light"}`}
 				style={{ height: PIN_HEIGHT, width: PIN_SIZE }}
 			>
 				<View className="size-8 items-center justify-center overflow-hidden rounded-full border-[3px] border-transit-bus-trunk bg-white">

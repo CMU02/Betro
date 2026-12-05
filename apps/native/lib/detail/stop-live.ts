@@ -30,6 +30,24 @@ export function stopWatchLines(
 	return [...favorites, ...others].slice(0, WATCH_MAX);
 }
 
+/** 정류장 지도에 노선마다 그리는 버스 수. 노선 6개 전체 차량을 그리면 마커가 백 대를 넘어 지도 SDK가 느려진다. */
+export const STOP_MAP_VEHICLES_PER_ROUTE = 3;
+
+/**
+ * 이 정류장(`seq`)으로 오고 있는 차량만 가까운 순으로 `max`대까지 남긴다. `sectOrd`는 차량이 마지막으로 지난
+ * 정류장 순번이라, `sectOrd < seq`면 아직 이 정류장 앞이고 `sectOrd === seq`면 이미 지났다.
+ */
+export function approachingVehicles<V extends { sectOrd: number }>(
+	vehicles: readonly V[],
+	seq: number,
+	max: number = STOP_MAP_VEHICLES_PER_ROUTE
+): V[] {
+	return vehicles
+		.filter((vehicle) => vehicle.sectOrd < seq)
+		.sort((a, b) => b.sectOrd - a.sectOrd)
+		.slice(0, max);
+}
+
 /** 그 seq 행의 차량 중 `etaAt > now`인 가장 빠른 도착. 없으면 null. */
 export function stopArrival(
 	view: BusRouteViewResponse,

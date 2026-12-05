@@ -2,7 +2,13 @@ import { describe, expect, it } from "bun:test";
 
 import { WATCH_MAX } from "@/lib/map/watch-registry";
 import type { BusRouteViewResponse, StopRoutes } from "./detail-client";
-import { stopArrival, stopLiveRows, stopWatchLines } from "./stop-live";
+import {
+	approachingVehicles,
+	STOP_MAP_VEHICLES_PER_ROUTE,
+	stopArrival,
+	stopLiveRows,
+	stopWatchLines,
+} from "./stop-live";
 import type { StopRouteRow } from "./stop-model";
 
 const NOW = Date.UTC(2026, 11, 5, 3, 0);
@@ -134,5 +140,59 @@ describe("stopLiveRows", () => {
 		expect(stopLiveRows(rows, routes, views, NOW)[1]?.status?.kind).toBe(
 			"estimated"
 		);
+	});
+});
+
+describe("approachingVehicles", () => {
+	const bus = (vehId: string, sectOrd: number) => ({ sectOrd, vehId });
+	const ids = (list: { vehId: string }[]) => list.map((entry) => entry.vehId);
+
+	it("keeps only buses before the stop, nearest first", () => {
+		expect(
+			ids(
+				approachingVehicles(
+					[bus("far", 3), bus("passed", 15), bus("near", 11), bus("mid", 8)],
+					12
+				)
+			)
+		).toEqual(["near", "mid", "far"]);
+	});
+
+	it("drops a bus that has reached the stop (sectOrd equal to seq)", () => {
+		expect(
+			ids(approachingVehicles([bus("here", 12), bus("a", 11)], 12))
+		).toEqual(["a"]);
+	});
+
+	it("caps each route at STOP_MAP_VEHICLES_PER_ROUTE", () => {
+		const list = [1, 2, 3, 4, 5, 6].map((n) => bus(`v${n}`, n));
+		const kept = approachingVehicles(list, 12);
+		expect(kept).toHaveLength(STOP_MAP_VEHICLES_PER_ROUTE);
+		expect(ids(kept)).toEqual(["v6", "v5", "v4"]);
+	});
+
+	it("keeps the bus that carries the next-arrival caption", () => {
+		const arriving = view([
+			{ etaAt: NOW + 2 * MIN, vehicleId: "next" },
+			{ etaAt: NOW + 9 * MIN, vehicleId: "later" },
+		]);
+		const caption = stopArrival(arriving, 12, NOW)?.vehicleId;
+		const kept = approachingVehicles(
+			[
+				bus("later", 6),
+				bus("gone", 13),
+				bus("next", 10),
+				bus("x", 2),
+				bus("y", 4),
+			],
+			12
+		);
+		expect(ids(kept)).toContain(caption as string);
+	});
+
+	it("does not reorder the input", () => {
+		const list = [bus("a", 2), bus("b", 9)];
+		approachingVehicles(list, 12);
+		expect(ids(list)).toEqual(["a", "b"]);
 	});
 });
