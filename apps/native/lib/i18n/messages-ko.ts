@@ -745,7 +745,7 @@ export const ko = {
 		arrivals: "{line} 도착 정보",
 		direction: "{name} 방면",
 		ended: "오늘 운행이 끝났어요",
-		endedBody: "내일 첫차는 {first}예요",
+		endedBody: "내일 첫차 {first}",
 		favorite: "즐겨찾기",
 		favoriteRemove: "즐겨찾기 해제",
 		first: "첫차",

@@ -382,7 +382,8 @@ function StationScreen({ station }: { station: SearchStation }) {
 		phase,
 		states[selectedLine] ?? "failed"
 	);
-	const ended = sectionPhase === "ready" && stationServiceEnded(rawDirections);
+	const ended =
+		sectionPhase === "ready" && stationServiceEnded(rawDirections, now);
 
 	const here = useMemo(
 		() => ({ latitude: station.lat, longitude: station.lng }),
@@ -390,7 +391,7 @@ function StationScreen({ station }: { station: SearchStation }) {
 	);
 	const camera = useMemo(() => ({ ...here, zoom: MAP_ZOOM }), [here]);
 	// 노선 키는 둘 다 노선 ref(`seoul-subway:line2`)라 그대로 맞춘다.
-	const nearby = useNearbyTrains(here);
+	const nearby = useNearbyTrains(here, lines);
 	const trainMarkers = useMemo(() => {
 		const entries = stationMapTrains(nearby.trains, selectedLine, directions);
 		const markers = nearbyMarkers(
@@ -421,15 +422,10 @@ function StationScreen({ station }: { station: SearchStation }) {
 		[nearby.paths, selectedLine, themeMode]
 	);
 
-	const retryLineMap = useCallback(() => {
-		queryClient.refetchQueries({
-			queryKey: ["station-line-map", selectedLine],
-		});
-	}, [queryClient, selectedLine]);
+	const { failed: mapLoadFailed, retry: retryMap } = nearby;
 	const mapFailed = useMemo(
-		() =>
-			states[selectedLine] === "failed" ? { onRetry: retryLineMap } : null,
-		[retryLineMap, selectedLine, states]
+		() => (mapLoadFailed ? { onRetry: retryMap } : null),
+		[mapLoadFailed, retryMap]
 	);
 	const retry = useCallback(() => {
 		viewQuery.refetch();

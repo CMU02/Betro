@@ -1,6 +1,11 @@
-import { expect, it } from "bun:test";
+import { describe, expect, it } from "bun:test";
 import type { SubwayStationPoint } from "./map-client";
-import { locateOnce, NEARBY_RADIUS_M, nearbyLines } from "./nearby";
+import {
+	locateOnce,
+	NEARBY_RADIUS_M,
+	nearbyLineList,
+	nearbyLines,
+} from "./nearby";
 
 const HERE = { latitude: 37.5665, longitude: 126.978 };
 
@@ -62,4 +67,31 @@ it("locateOnce reads the position only when permission is granted", async () => 
 		longitude: 127.0,
 	});
 	expect(calls).toBe(1);
+});
+
+describe("nearbyLineList", () => {
+	it("fills from the ranking up to max when nothing is included", () => {
+		expect(nearbyLineList([], ["a", "b", "c", "d"], 3)).toEqual([
+			"a",
+			"b",
+			"c",
+		]);
+	});
+
+	it("puts included lines first without duplicates", () => {
+		expect(nearbyLineList(["d", "a"], ["a", "b", "c"], 3)).toEqual([
+			"d",
+			"a",
+			"b",
+		]);
+	});
+
+	it("keeps every included line even beyond max", () => {
+		expect(nearbyLineList(["a", "b", "c", "d"], ["e"], 3)).toEqual([
+			"a",
+			"b",
+			"c",
+			"d",
+		]);
+	});
 });

@@ -44,15 +44,22 @@ export function stationSummary(directions: StationDirectionRow[]): string {
 		: parts.join(SUMMARY_SEPARATOR);
 }
 
-/** 모든 방향에 도착 열차도 배차간격도 없으면(배차간격이 null이면 운행 시간 밖이다) 오늘 운행이 끝난 것이다. */
+/**
+ * 모든 방향의 막차가 이미 지났고 도착 열차도 배차간격도 없으면 오늘 운행이 끝난 것이다.
+ * 시간표가 없는 노선(`lastAt`이 null)은 종일 비어 있으므로 끝났다고 보지 않는다.
+ */
 export function stationServiceEnded(
-	directions: readonly StationViewDirection[]
+	directions: readonly StationViewDirection[],
+	now: number
 ): boolean {
 	return (
 		directions.length > 0 &&
 		directions.every(
 			(direction) =>
-				direction.approaching.length === 0 && direction.headwayMs === null
+				direction.approaching.length === 0 &&
+				direction.headwayMs === null &&
+				direction.lastAt !== null &&
+				now > direction.lastAt
 		)
 	);
 }

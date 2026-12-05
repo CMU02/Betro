@@ -115,9 +115,11 @@ describe("stationSummary", () => {
 });
 
 describe("stationServiceEnded", () => {
+	const NOW = 1000;
 	const view = (
 		approaching: number,
-		headwayMs: number | null
+		headwayMs: number | null,
+		lastAt: number | null
 	): StationViewDirection => ({
 		approaching: Array.from({ length: approaching }, (_, index) => ({
 			etaAt: 1,
@@ -129,14 +131,26 @@ describe("stationServiceEnded", () => {
 		etaState: "live",
 		firstAt: null,
 		headwayMs,
-		lastAt: null,
+		lastAt,
 	});
 
-	it("is ended only when no direction has trains or a headway", () => {
-		expect(stationServiceEnded([view(0, null), view(0, null)])).toBe(true);
-		expect(stationServiceEnded([view(0, null), view(0, 300_000)])).toBe(false);
-		expect(stationServiceEnded([view(1, null)])).toBe(false);
-		expect(stationServiceEnded([])).toBe(false);
+	it("is ended after the last train when nothing is coming", () => {
+		expect(
+			stationServiceEnded([view(0, null, 500), view(0, null, 900)], NOW)
+		).toBe(true);
+	});
+
+	it("is not ended while a headway or train remains, or before the last train", () => {
+		expect(
+			stationServiceEnded([view(0, null, 500), view(0, 300_000, 500)], NOW)
+		).toBe(false);
+		expect(stationServiceEnded([view(1, null, 500)], NOW)).toBe(false);
+		expect(stationServiceEnded([view(0, null, 5000)], NOW)).toBe(false);
+		expect(stationServiceEnded([], NOW)).toBe(false);
+	});
+
+	it("treats a missing timetable as no data, not as ended", () => {
+		expect(stationServiceEnded([view(0, null, null)], NOW)).toBe(false);
 	});
 });
 
@@ -148,7 +162,7 @@ describe("stationEndedBody", () => {
 			firstLabel: "05:35",
 		};
 		expect(stationEndedBody([up, down])).toBe(
-			"내일 첫차는 성수 방면 05:30, 신도림 방면 05:35예요"
+			"내일 첫차 성수 방면 05:30, 신도림 방면 05:35"
 		);
 	});
 });
