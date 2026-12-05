@@ -56,6 +56,8 @@ export interface NearbyTrain {
 	/** 마지막 관측 위치(움직임 보정 없이). */
 	observedPosition: { bearing: number; latitude: number; longitude: number };
 	shape: SubwayTrack["shape"];
+	/** 도착 행의 열차 번호와 맞출 때 쓴다(`vehicle.rawTrainNo`). */
+	trainNo: string;
 }
 
 interface LineTracks {
@@ -106,6 +108,7 @@ function advanceLine(
 				motion: observed.state,
 				observedPosition: at,
 				shape: track.shape,
+				trainNo: vehicle.rawTrainNo,
 			});
 		}
 	}
