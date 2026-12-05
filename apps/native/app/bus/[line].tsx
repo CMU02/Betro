@@ -6,7 +6,6 @@ import {
 	useCallback,
 	useEffect,
 	useMemo,
-	useRef,
 	useState,
 	useSyncExternalStore,
 } from "react";
@@ -47,6 +46,8 @@ import {
 	type BusRouteViewResponse,
 	fetchBusRouteView,
 } from "@/lib/detail/detail-client";
+import { useBusMarkers } from "@/lib/detail/use-bus-markers";
+import { useBusSnapshot } from "@/lib/detail/use-bus-snapshot";
 import { useNowMs } from "@/lib/detail/use-now-ms";
 import { useScreenVisible } from "@/lib/detail/use-screen-visible";
 import { appFavorites } from "@/lib/favorites/app-favorites";
@@ -55,20 +56,9 @@ import { t } from "@/lib/i18n/t";
 import type { MessageKey } from "@/lib/i18n/translate";
 import { appWatchRegistry } from "@/lib/map/app-watch-registry";
 import { lineColor } from "@/lib/map/line-color";
-import {
-	type BusMap,
-	type BusSnapshot,
-	type BusSnapshotVehicle,
-	fetchSnapshot,
-} from "@/lib/map/map-client";
+import type { BusMap, BusSnapshotVehicle } from "@/lib/map/map-client";
 import { mapThemeProps } from "@/lib/map/map-theme";
-import {
-	busTrackPoint,
-	createBusTrack,
-	cumulativeM,
-	type MotionState,
-	observe,
-} from "@/lib/map/motion";
+import { cumulativeM } from "@/lib/map/motion";
 import { loadRefMap, MAP_REF_STALE_MS } from "@/lib/map/use-map-data";
 import { serverClient } from "@/lib/server/app-server";
 import type { EtaStatus } from "@/lib/transit/eta-status";
@@ -83,12 +73,10 @@ const MAP_HEIGHT = 220;
 const BUS_ICON_SIZE = 16;
 const BOTTOM_PADDING = 16;
 const FAINT_LINE_OPACITY = 0.35;
-/** 스냅샷은 10초, 노선 보기는 30초마다 다시 받는다. 서버는 60초 캐시라 상류 호출은 늘지 않는다. */
-const SNAPSHOT_POLL_MS = 10_000;
+/** 노선 보기는 30초마다 다시 받는다. 서버는 60초 캐시라 상류 호출은 늘지 않는다. */
 const VIEW_POLL_MS = 30_000;
 const MAP_STYLE = { height: MAP_HEIGHT } as const;
 const NO_VEHICLES: BusSnapshotVehicle[] = [];
-const NO_MARKERS: MarkerVehicle[] = [];
 const NO_DIRECTIONS: string[] = [];
 
 const TAG_KEY: Record<EtaStatus["kind"], MessageKey> = {
@@ -117,26 +105,6 @@ function useWatchLine(line: string, visible: boolean) {
 	useEffect(() => () => appWatchRegistry.release(WATCH_OWNER), []);
 }
 
-/** 버스 스냅샷. 304이면 앞서 받은 값을 그대로 둔다. */
-function useBusSnapshot(visible: boolean): BusSnapshot | null {
-	const etag = useRef<string | null>(null);
-	const last = useRef<BusSnapshot | null>(null);
-	const query = useQuery({
-		queryFn: async () => {
-			const result = await fetchSnapshot(serverClient, "bus", etag.current);
-			if (result.ok && result.value !== "not-modified") {
-				etag.current = result.value.etag;
-				last.current = result.value.snapshot as BusSnapshot;
-			}
-			return last.current;
-		},
-		queryKey: ["bus-detail", "snapshot"],
-		refetchInterval: visible ? SNAPSHOT_POLL_MS : false,
-		staleTime: 0,
-	});
-	return query.data ?? null;
-}
-
 /** 서버가 모르는 노선(경기·인천 포함)이면 invalid다. 폴링 실패는 마지막 값과 받은 시각을 둔다. */
 function useRouteView(line: string, visible: boolean) {
 	const queryClient = useQueryClient();
@@ -152,49 +120,6 @@ function useRouteView(line: string, visible: boolean) {
 		refetchInterval: visible ? VIEW_POLL_MS : false,
 		staleTime: 0,
 	});
-}
-
-/** 관측이 들어올 때마다 차량별 움직임을 이어 간다. */
-function useMarkers(
-	map: BusMap | null,
-	vehicles: BusSnapshotVehicle[],
-	color: string
-): MarkerVehicle[] {
-	const motion = useRef(new Map<string, MotionState>());
-	const track = useMemo(
-		() => (map === null ? null : createBusTrack(map)),
-		[map]
-	);
-	return useMemo(() => {
-		if (track === null) {
-			return NO_MARKERS;
-		}
-		const seen = new Set<string>();
-		const markers: MarkerVehicle[] = [];
-		for (const vehicle of vehicles) {
-			const point = busTrackPoint(track, vehicle);
-			if (point === null) {
-				continue;
-			}
-			seen.add(vehicle.vehId);
-			const next = observe(motion.current.get(vehicle.vehId) ?? null, point);
-			motion.current.set(vehicle.vehId, next.state);
-			markers.push({
-				color,
-				key: vehicle.vehId,
-				kind: "bus",
-				motion: next.state,
-				observedPosition: { latitude: vehicle.lat, longitude: vehicle.lng },
-				shape: track.shape,
-			});
-		}
-		for (const key of motion.current.keys()) {
-			if (!seen.has(key)) {
-				motion.current.delete(key);
-			}
-		}
-		return markers;
-	}, [track, vehicles, color]);
 }
 
 function RouteMap({
@@ -546,7 +471,7 @@ export default function BusRouteDetailScreen() {
 			view,
 		]
 	);
-	const markers = useMarkers(map, vehicles, color);
+	const markers = useBusMarkers(map, vehicles, color);
 	const running = model === null ? 0 : markers.length;
 
 	const goBack = useCallback(() => router.back(), [router]);
