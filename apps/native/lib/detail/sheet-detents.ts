@@ -73,3 +73,11 @@ export const snapDetent = ({
 	}
 	return nearest;
 };
+
+/** 손잡이를 누를 때 가는 다음 단계. 접힘 → 중간 → 펼침 → 접힘 순서로 돌아요. */
+export const nextDetent = (current: DetentName): DetentName => {
+	if (current === "collapsed") {
+		return "medium";
+	}
+	return current === "medium" ? "full" : "collapsed";
+};

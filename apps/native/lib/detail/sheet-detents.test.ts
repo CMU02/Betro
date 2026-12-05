@@ -1,5 +1,10 @@
 import { describe, expect, it } from "bun:test";
-import { type SheetDetents, sheetDetents, snapDetent } from "./sheet-detents";
+import {
+	nextDetent,
+	type SheetDetents,
+	sheetDetents,
+	snapDetent,
+} from "./sheet-detents";
 
 const detents: SheetDetents = { collapsed: 676, full: 112, medium: 468 };
 
@@ -40,5 +45,13 @@ describe("snapDetent", () => {
 	it("더 갈 단계가 없으면 끝 단계에 머물러요", () => {
 		expect(snapDetent({ detents, velocityY: 900, y: 700 })).toBe("collapsed");
 		expect(snapDetent({ detents, velocityY: -900, y: 100 })).toBe("full");
+	});
+});
+
+describe("nextDetent", () => {
+	it("접힘 → 중간 → 펼침 → 접힘 순서로 돌아요", () => {
+		expect(nextDetent("collapsed")).toBe("medium");
+		expect(nextDetent("medium")).toBe("full");
+		expect(nextDetent("full")).toBe("collapsed");
 	});
 });

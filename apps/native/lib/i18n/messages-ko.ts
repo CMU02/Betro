@@ -189,6 +189,11 @@ export const ko = {
 		},
 		title: "데이터 출처",
 	},
+	/** 역·정류장·노선 상세의 아래 시트 */
+	detailSheet: {
+		collapse: "시트 접기",
+		expand: "시트 펼치기",
+	},
 	errorBoundary: {
 		body: "잠시 후 다시 시도해 주세요.",
 		retry: "다시 시도",
