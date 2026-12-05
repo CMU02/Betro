@@ -18,12 +18,11 @@ import { DetailSheet } from "@/components/detail/detail-sheet";
 import { AppButton } from "@/components/ui/app-button";
 import { AppText } from "@/components/ui/app-text";
 import { IconButton } from "@/components/ui/icon-button";
-import { useAppTheme } from "@/contexts/app-theme-context";
 import { type DetentName, sheetDetents } from "@/lib/detail/sheet-detents";
 import { t } from "@/lib/i18n/t";
-import { mapThemeProps } from "@/lib/map/map-theme";
 import type { MapRegion } from "@/lib/map/route-shape";
 import { useHere } from "@/lib/map/use-here";
+import { useMapTheme } from "@/lib/map/use-map-theme";
 
 const BackIcon = withUniwind(ChevronLeftIcon);
 const LocateIcon = withUniwind(LocateFixedIcon);
@@ -74,7 +73,7 @@ export function DetailMapScreen({
 	sheetHeader,
 }: DetailMapScreenProps) {
 	const router = useRouter();
-	const { isDark } = useAppTheme();
+	const mapTheme = useMapTheme();
 	const { top: topInset, bottom: bottomInset } = useSafeAreaInsets();
 	const { height: screenHeight, width: screenWidth } = useWindowDimensions();
 	const mapRef = useRef<NaverMapViewRef | null>(null);
@@ -162,7 +161,7 @@ export function DetailMapScreen({
 				locale="ko"
 				mapPadding={mapPadding}
 				{...initialView}
-				{...mapThemeProps(isDark)}
+				{...mapTheme}
 				onCameraChanged={handleCameraChanged}
 				onInitialized={handleInitialized}
 				ref={mapRef}
