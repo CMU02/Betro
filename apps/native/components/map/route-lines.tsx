@@ -136,7 +136,14 @@ export function RouteLines({ legs }: { legs: readonly RouteLineLeg[] }) {
 export function NearbyLines({
 	paths,
 }: {
-	paths: readonly { color: string; key: string; shape: Shape }[];
+	paths: readonly {
+		color: string;
+		key: string;
+		shape: Shape;
+		/** 기본은 옅은 선 두께. */
+		width?: number;
+		zIndex?: number;
+	}[];
 }) {
 	return (
 		<>
@@ -145,7 +152,8 @@ export function NearbyLines({
 					color={path.color}
 					key={path.key}
 					shape={path.shape}
-					width={FAINT_WIDTH}
+					width={path.width ?? FAINT_WIDTH}
+					zIndex={path.zIndex}
 				/>
 			))}
 		</>

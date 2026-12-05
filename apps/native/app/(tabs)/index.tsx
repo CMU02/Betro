@@ -39,6 +39,7 @@ import { nearestApproachingPoint } from "@/lib/map/camera-region";
 import { lineColor } from "@/lib/map/line-color";
 import { estimatedBoardNotice, routeOptionLabel } from "@/lib/map/map-labels";
 import { mapThemeProps } from "@/lib/map/map-theme";
+import { nearbyMarkers } from "@/lib/map/nearby-markers";
 import { type MapRegion, regionOf, spanSegments } from "@/lib/map/route-shape";
 import { isScheduledVehicleId } from "@/lib/map/scheduled-trains";
 import {
@@ -58,11 +59,7 @@ import {
 	useMapData,
 } from "@/lib/map/use-map-data";
 import { useMapVisible } from "@/lib/map/use-map-visible";
-import {
-	type NearbyPath,
-	type NearbyTrain,
-	useNearbyTrains,
-} from "@/lib/map/use-nearby-trains";
+import { type NearbyPath, useNearbyTrains } from "@/lib/map/use-nearby-trains";
 import { appPlaces } from "@/lib/places/app-places";
 import { badgeOf } from "@/lib/places/place-card-model";
 import type { BusMetaMap, Place } from "@/lib/places/places";
@@ -196,20 +193,6 @@ function routeMarkers(
 			shape: track.shape,
 		}));
 	});
-}
-
-function nearbyMarkers(
-	trains: readonly NearbyTrain[],
-	mode: ThemeMode
-): MarkerVehicle[] {
-	return trains.map((train) => ({
-		color: lineColor({ line: train.line, mode: "subway", name: "" }, mode),
-		key: train.id,
-		kind: "subway",
-		motion: train.motion,
-		observedPosition: train.observedPosition,
-		shape: train.shape,
-	}));
 }
 
 function nearbyPathsOf(

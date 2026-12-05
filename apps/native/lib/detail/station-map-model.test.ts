@@ -1,7 +1,13 @@
 import { describe, expect, it } from "bun:test";
 
 import type { NearbyTrain } from "@/lib/map/use-nearby-trains";
-import { stationMapTrains, stationSummary } from "./station-map-model";
+import type { StationViewDirection } from "./detail-client";
+import {
+	stationEndedBody,
+	stationMapTrains,
+	stationServiceEnded,
+	stationSummary,
+} from "./station-map-model";
 import type { StationDirectionRow } from "./station-model";
 
 const train = (trainNo: string, line = "2"): NearbyTrain => ({
@@ -104,6 +110,45 @@ describe("stationSummary", () => {
 	it("falls back when nothing arrives", () => {
 		expect(stationSummary([direction("up", "성수 방면", [])])).toBe(
 			"곧 도착하는 열차 정보가 없어요"
+		);
+	});
+});
+
+describe("stationServiceEnded", () => {
+	const view = (
+		approaching: number,
+		headwayMs: number | null
+	): StationViewDirection => ({
+		approaching: Array.from({ length: approaching }, (_, index) => ({
+			etaAt: 1,
+			method: null,
+			stopsAway: null,
+			vehicleId: `v${index}`,
+		})),
+		direction: "up",
+		etaState: "live",
+		firstAt: null,
+		headwayMs,
+		lastAt: null,
+	});
+
+	it("is ended only when no direction has trains or a headway", () => {
+		expect(stationServiceEnded([view(0, null), view(0, null)])).toBe(true);
+		expect(stationServiceEnded([view(0, null), view(0, 300_000)])).toBe(false);
+		expect(stationServiceEnded([view(1, null)])).toBe(false);
+		expect(stationServiceEnded([])).toBe(false);
+	});
+});
+
+describe("stationEndedBody", () => {
+	it("joins each direction's first train", () => {
+		const up = { ...direction("up", "성수 방면", []), firstLabel: "05:30" };
+		const down = {
+			...direction("down", "신도림 방면", []),
+			firstLabel: "05:35",
+		};
+		expect(stationEndedBody([up, down])).toBe(
+			"내일 첫차는 성수 방면 05:30, 신도림 방면 05:35예요"
 		);
 	});
 });

@@ -1,16 +1,16 @@
-import {
-	NaverMapMarkerOverlay,
-	NaverMapView,
-} from "@mj-studio/react-native-naver-map";
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import Storage from "expo-sqlite/kv-store";
-import { StarIcon } from "lucide-react-native";
+import { ChevronLeftIcon, StarIcon } from "lucide-react-native";
 import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
-import { ScrollView, View } from "react-native";
+import { View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useCSSVariable, withUniwind } from "uniwind";
 
+import { DetailMapScreen } from "@/components/detail/detail-map-screen";
+import { MapCallout } from "@/components/map/map-callout";
+import { NearbyLines } from "@/components/map/route-lines";
+import { VehicleMarkers } from "@/components/map/vehicle-markers";
 import { ArrivalRow } from "@/components/transit/arrival-row";
 import { LineBadge } from "@/components/transit/line-badge";
 import { AppButton } from "@/components/ui/app-button";
@@ -20,9 +20,15 @@ import { IconButton } from "@/components/ui/icon-button";
 import { OfflineNotice } from "@/components/ui/offline-notice";
 import { Section } from "@/components/ui/section";
 import { Segmented } from "@/components/ui/segmented";
-import { TopBar } from "@/components/ui/top-bar";
+import { StatusTag } from "@/components/ui/status-tag";
 import { useAppTheme } from "@/contexts/app-theme-context";
 import { fetchStationView, STATION_VIEW_MAX } from "@/lib/detail/detail-client";
+import {
+	stationEndedBody,
+	stationMapTrains,
+	stationServiceEnded,
+	stationSummary,
+} from "@/lib/detail/station-map-model";
 import {
 	type LineMapState,
 	type StationDirectionRow,
@@ -43,10 +49,13 @@ import { appFavorites } from "@/lib/favorites/app-favorites";
 import { favoriteId } from "@/lib/favorites/favorites";
 import { t } from "@/lib/i18n/t";
 import type { MessageKey } from "@/lib/i18n/translate";
+import { lineColor } from "@/lib/map/line-color";
 import type { SubwayMap } from "@/lib/map/map-client";
 import { createMapRefCache } from "@/lib/map/map-client";
-import { mapThemeProps } from "@/lib/map/map-theme";
+import { nearbyMarkers } from "@/lib/map/nearby-markers";
 import { loadRefMap, MAP_REF_STALE_MS } from "@/lib/map/use-map-data";
+import { useNearbyTrains } from "@/lib/map/use-nearby-trains";
+import { usePreferences } from "@/lib/preferences/use-preferences";
 import {
 	loadSearchIndex,
 	type SearchStation,
@@ -54,19 +63,23 @@ import {
 import { lineNameKey, stationLineKeys } from "@/lib/search/search-view-model";
 import { serverClient } from "@/lib/server/app-server";
 import type { EtaStatus } from "@/lib/transit/eta-status";
+import { hexWithAlpha, type ThemeMode } from "@/theme/tokens";
 
 const Star = withUniwind(StarIcon);
+const BackIcon = withUniwind(ChevronLeftIcon);
 
 const STAR_SIZE = 22;
-const MAP_HEIGHT = 160;
-const MARKER_SIZE = 20;
+const ICON_SIZE = 20;
 const MAP_ZOOM = 15;
-const BOTTOM_PADDING = 16;
+const MS_PER_SEC = 1000;
+/** 고른 노선의 선 두께와 다른 노선의 선 알파. */
+const SELECTED_LINE_WIDTH = 6;
+const OTHER_LINE_ALPHA = 0.18;
+const SELECTED_Z_INDEX = 1;
 /** 수집기 ALL 간격(80초)보다 자주 불러도 상류 호출은 늘지 않는다. */
 export const STATION_VIEW_POLL_MS = 15_000;
 
 const stationRefCache = createMapRefCache(Storage);
-const MAP_STYLE = { height: MAP_HEIGHT } as const;
 
 const TAG_KEY: Record<EtaStatus["kind"], MessageKey> = {
 	ended: "eta.ended",
@@ -77,38 +90,6 @@ const TAG_KEY: Record<EtaStatus["kind"], MessageKey> = {
 function lineLabel(line: string): string {
 	const key = lineNameKey(line);
 	return key === null ? line.slice(line.indexOf(":") + 1) : t(key);
-}
-
-function StationMap({ lat, lng }: { lat: number; lng: number }) {
-	const { isDark } = useAppTheme();
-	return (
-		<View className="overflow-hidden rounded-lg">
-			<NaverMapView
-				initialCamera={{ latitude: lat, longitude: lng, zoom: MAP_ZOOM }}
-				{...mapThemeProps(isDark)}
-				isExtentBoundedInKorea
-				isRotateGesturesEnabled={false}
-				isScrollGesturesEnabled={false}
-				isShowCompass={false}
-				isShowLocationButton={false}
-				isShowScaleBar={false}
-				isShowZoomControls={false}
-				isTiltGesturesEnabled={false}
-				isZoomGesturesEnabled={false}
-				locale="ko"
-				style={MAP_STYLE}
-			>
-				<NaverMapMarkerOverlay
-					height={MARKER_SIZE}
-					latitude={lat}
-					longitude={lng}
-					width={MARKER_SIZE}
-				>
-					<View className="size-5 rounded-full border-2 border-white bg-accent-primary" />
-				</NaverMapMarkerOverlay>
-			</NaverMapView>
-		</View>
-	);
 }
 
 /** 노선 지도를 받아 노선 ref로 묶는다. 응답이나 상태가 바뀔 때만 새 객체를 낸다. */
@@ -274,21 +255,109 @@ function ArrivalsBody({
 	));
 }
 
-function StationBody({
-	lines,
-	onOpenTrain,
-	onRetry,
-	station,
-	viewQuery,
-	visible,
+function EndedCard({ body }: { body: string }) {
+	return (
+		<View className="gap-1 px-4 py-4">
+			<AppText variant="bodyMStrong">{t("stationDetail.ended")}</AppText>
+			<AppText className="text-text-secondary" variant="bodyS">
+				{body}
+			</AppText>
+		</View>
+	);
+}
+
+/** 시트 머리의 메타 줄. 접힌 시트에서는 이 줄이 도착 요약이다. */
+function metaOf({
+	directions,
+	ended,
+	phase,
 }: {
+	directions: StationDirectionRow[];
+	ended: boolean;
+	phase: StationViewPhase;
+}): string {
+	if (phase === "failed") {
+		return t("stationDetail.unavailable.title");
+	}
+	if (phase === "loading") {
+		return t("stationDetail.loading");
+	}
+	return ended ? t("stationDetail.ended") : stationSummary(directions);
+}
+
+function StationHeader({
+	freshness,
+	lines,
+	meta,
+	name,
+}: {
+	freshness: { kind: "estimated" | "live"; seconds: number } | null;
 	lines: string[];
-	onOpenTrain: (trainNo: string, line: string) => void;
-	onRetry: () => void;
-	station: SearchStation;
-	viewQuery: { data?: StationViewSnapshot };
-	visible: boolean;
+	meta: string;
+	name: string;
 }) {
+	return (
+		<View className="gap-1 px-4 pt-1 pb-3">
+			<View className="flex-row gap-1">
+				{lines.map((line) => (
+					<LineBadge
+						key={line}
+						line={line}
+						mode="subway"
+						name={lineLabel(line)}
+					/>
+				))}
+			</View>
+			<AppText numberOfLines={1} variant="title3">
+				{name}
+			</AppText>
+			<AppText
+				className="text-text-secondary"
+				numberOfLines={1}
+				variant="bodyS"
+			>
+				{meta}
+			</AppText>
+			{freshness === null ? null : (
+				<View className="flex-row items-center gap-1.5">
+					<StatusTag kind={freshness.kind} label={t(TAG_KEY[freshness.kind])} />
+					<AppText className="text-text-secondary" variant="caption">
+						{t("stationDetail.updated", { seconds: freshness.seconds })}
+					</AppText>
+				</View>
+			)}
+		</View>
+	);
+}
+
+function StationScreen({ station }: { station: SearchStation }) {
+	const router = useRouter();
+	const queryClient = useQueryClient();
+	const { isDark } = useAppTheme();
+	const [preferences] = usePreferences();
+	const themeMode: ThemeMode = isDark ? "dark" : "light";
+	const favorites = useSyncExternalStore(
+		appFavorites.subscribe,
+		appFavorites.get
+	);
+	const lines = useMemo(() => stationLineKeys(station), [station]);
+	// 화면이 가려지거나 앱이 뒤로 가면 폴링을 멈춘다.
+	const visible = useScreenVisible();
+	const viewKey = ["station-view", station.key];
+	const viewQuery = useQuery({
+		enabled: visible,
+		queryFn: async () =>
+			settleStationView(
+				queryClient.getQueryData<StationViewSnapshot>(viewKey),
+				await fetchStationView(
+					serverClient,
+					station.members.slice(0, STATION_VIEW_MAX)
+				),
+				Date.now()
+			),
+		queryKey: viewKey,
+		refetchInterval: stationPollInterval(visible, STATION_VIEW_POLL_MS),
+	});
 	const [picked, setPicked] = useState<string | null>(null);
 	const { maps, states } = useLineMaps(lines);
 	const phase = stationViewPhase(viewQuery.data);
@@ -304,107 +373,73 @@ function StationBody({
 	const directions = models
 		.filter((model) => model.line === selectedLine)
 		.flatMap((model) => model.directions);
+	const rawDirections =
+		view?.stations
+			.filter((entry) => entry.line === selectedLine)
+			.flatMap((entry) => entry.directions) ?? [];
 	// 고른 노선의 지도를 받기 전에는 방면 대신 상행·하행이 먼저 보이지 않도록 두 카드를 loading에 둔다.
 	const sectionPhase = stationSectionPhase(
 		phase,
 		states[selectedLine] ?? "failed"
 	);
-	return (
-		<View className="gap-4 px-4">
-			<View className="flex-row gap-1">
-				{lines.map((line) => (
-					<LineBadge
-						key={line}
-						line={line}
-						mode="subway"
-						name={lineLabel(line)}
-					/>
-				))}
-			</View>
-			<StationMap lat={station.lat} lng={station.lng} />
-			{lines.length > 1 ? (
-				<Segmented
-					onChange={setPicked}
-					options={lines.map((line) => ({
-						key: line,
-						label: lineLabel(line),
-					}))}
-					value={selectedLine}
-				/>
-			) : null}
-			<Section
-				title={t("stationDetail.arrivals", { line: lineLabel(selectedLine) })}
-			>
-				<ArrivalsBody
-					directions={directions}
-					line={selectedLine}
-					onOpenTrain={onOpenTrain}
-					onRetry={onRetry}
-					phase={sectionPhase}
-				/>
-			</Section>
-			<Section title={t("stationDetail.firstLast")}>
-				<FirstLastRows directions={directions} phase={sectionPhase} />
-			</Section>
-		</View>
-	);
-}
+	const ended = sectionPhase === "ready" && stationServiceEnded(rawDirections);
 
-/** 08 역 상세. 도착판은 15초마다 다시 받는다. */
-export default function StationDetailScreen() {
-	const { key } = useLocalSearchParams<{ key: string }>();
-	const router = useRouter();
-	const insets = useSafeAreaInsets();
-	const favorites = useSyncExternalStore(
-		appFavorites.subscribe,
-		appFavorites.get
+	const here = useMemo(
+		() => ({ latitude: station.lat, longitude: station.lng }),
+		[station.lat, station.lng]
+	);
+	const camera = useMemo(() => ({ ...here, zoom: MAP_ZOOM }), [here]);
+	// 노선 키는 둘 다 노선 ref(`seoul-subway:line2`)라 그대로 맞춘다.
+	const nearby = useNearbyTrains(here);
+	const trainMarkers = useMemo(() => {
+		const entries = stationMapTrains(nearby.trains, selectedLine, directions);
+		const markers = nearbyMarkers(
+			entries.map((entry) => entry.train),
+			themeMode
+		);
+		return markers.map((marker, index) => ({
+			...marker,
+			caption: entries[index]?.caption,
+		}));
+	}, [nearby.trains, selectedLine, directions, themeMode]);
+	const linePaths = useMemo(
+		() =>
+			nearby.paths.map((path) => {
+				const selected = path.line === selectedLine;
+				const color = lineColor(
+					{ line: path.line, mode: "subway", name: "" },
+					themeMode
+				);
+				return {
+					color: selected ? color : hexWithAlpha(color, OTHER_LINE_ALPHA),
+					key: path.key,
+					shape: path.shape,
+					width: selected ? SELECTED_LINE_WIDTH : undefined,
+					zIndex: selected ? SELECTED_Z_INDEX : 0,
+				};
+			}),
+		[nearby.paths, selectedLine, themeMode]
 	);
 
-	const indexQuery = useQuery({
-		queryFn: () => loadSearchIndex(serverClient, stationRefCache),
-		queryKey: ["search-index"],
-		staleTime: MAP_REF_STALE_MS,
-	});
-	const station = useMemo(
-		() => indexQuery.data?.stations.find((entry) => entry.key === key) ?? null,
-		[indexQuery.data, key]
+	const retryLineMap = useCallback(() => {
+		queryClient.refetchQueries({
+			queryKey: ["station-line-map", selectedLine],
+		});
+	}, [queryClient, selectedLine]);
+	const mapFailed = useMemo(
+		() =>
+			states[selectedLine] === "failed" ? { onRetry: retryLineMap } : null,
+		[retryLineMap, selectedLine, states]
 	);
-	const lines = useMemo(
-		() => (station === null ? [] : stationLineKeys(station)),
-		[station]
-	);
-	const queryClient = useQueryClient();
-	// 화면이 가려지거나 앱이 뒤로 가면 폴링을 멈춘다.
-	const visible = useScreenVisible();
-	const viewKey = ["station-view", key];
-	const viewQuery = useQuery({
-		enabled: station !== null && visible,
-		queryFn: async () =>
-			settleStationView(
-				queryClient.getQueryData<StationViewSnapshot>(viewKey),
-				await fetchStationView(
-					serverClient,
-					station?.members.slice(0, STATION_VIEW_MAX) ?? []
-				),
-				Date.now()
-			),
-		queryKey: viewKey,
-		refetchInterval: stationPollInterval(visible, STATION_VIEW_POLL_MS),
-	});
-	// lucide는 color를 stroke에만 써서 fill=currentColor가 검정이 된다. 토큰 색을 직접 넘긴다.
-	const starColor = useCSSVariable("--color-icon-primary");
-
-	const goBack = useCallback(() => router.back(), [router]);
 	const retry = useCallback(() => {
 		viewQuery.refetch();
 	}, [viewQuery]);
-	const favoriteKey =
-		station === null ? "" : favoriteId({ key: station.key, kind: "station" });
+
+	// lucide는 color를 stroke에만 써서 fill=currentColor가 검정이 된다. 토큰 색을 직접 넘긴다.
+	const starColor = useCSSVariable("--color-icon-primary");
+	const favoriteKey = favoriteId({ key: station.key, kind: "station" });
 	const isFavorite = favorites.some((entry) => entry.id === favoriteKey);
 	const toggleFavorite = useCallback(() => {
-		if (station === null) {
-			return;
-		}
 		appFavorites.toggle({
 			addedAt: Date.now(),
 			id: favoriteKey,
@@ -421,12 +456,27 @@ export default function StationDetailScreen() {
 		[router]
 	);
 
-	const star = (
+	const generatedAt =
+		viewQuery.data?.result.ok === true
+			? viewQuery.data.result.value.generatedAt
+			: null;
+	const freshness =
+		sectionPhase === "ready" && generatedAt !== null
+			? {
+					kind: rawDirections.some((entry) => entry.etaState === "live")
+						? ("live" as const)
+						: ("estimated" as const),
+					seconds: Math.max(0, Math.floor((now - generatedAt) / MS_PER_SEC)),
+				}
+			: null;
+
+	const favorite = (
 		<IconButton
 			accessibilityLabel={t(
 				isFavorite ? "stationDetail.favoriteRemove" : "stationDetail.favorite"
 			)}
 			onPress={toggleFavorite}
+			variant="glass"
 		>
 			<Star
 				colorClassName="accent-icon-primary"
@@ -436,34 +486,109 @@ export default function StationDetailScreen() {
 		</IconButton>
 	);
 
-	const notFound = indexQuery.isError || (indexQuery.data && station === null);
+	return (
+		<DetailMapScreen
+			camera={camera}
+			favorite={favorite}
+			mapFailed={mapFailed}
+			overlays={
+				<>
+					<NearbyLines paths={linePaths} />
+					<MapCallout
+						kind="subject"
+						label={station.name}
+						latitude={station.lat}
+						longitude={station.lng}
+					/>
+					<VehicleMarkers
+						selectedKey={null}
+						smooth={preferences.smoothVehicleMotion}
+						vehicles={trainMarkers}
+					/>
+				</>
+			}
+			recenterLabel={t("detailMap.recenterStation")}
+			sheetBody={
+				<View className="gap-4 px-4">
+					<OfflineNotice />
+					{lines.length > 1 ? (
+						<Segmented
+							onChange={setPicked}
+							options={lines.map((line) => ({
+								key: line,
+								label: lineLabel(line),
+							}))}
+							value={selectedLine}
+						/>
+					) : null}
+					<View className="overflow-hidden rounded-lg bg-bg-surface-raised">
+						{ended ? (
+							<EndedCard body={stationEndedBody(directions)} />
+						) : (
+							<ArrivalsBody
+								directions={directions}
+								line={selectedLine}
+								onOpenTrain={openTrain}
+								onRetry={retry}
+								phase={sectionPhase}
+							/>
+						)}
+					</View>
+					<Section title={t("stationDetail.firstLast")}>
+						<FirstLastRows directions={directions} phase={sectionPhase} />
+					</Section>
+				</View>
+			}
+			sheetHeader={
+				<StationHeader
+					freshness={freshness}
+					lines={lines}
+					meta={metaOf({ directions, ended, phase: sectionPhase })}
+					name={station.name}
+				/>
+			}
+		/>
+	);
+}
+
+/** 역을 못 찾았거나 아직 찾는 중일 때의 전체 화면. 지도는 그리지 않는다. */
+function StationFallback({ notFound }: { notFound: boolean }) {
+	const router = useRouter();
+	const insets = useSafeAreaInsets();
+	const goBack = useCallback(() => router.back(), [router]);
 	return (
 		<View className="flex-1 bg-bg-canvas" style={{ paddingTop: insets.top }}>
-			<TopBar onBack={goBack} title={station?.name ?? ""} trailing={star} />
+			<View className="px-4 pt-2 pb-2">
+				<IconButton accessibilityLabel={t("common.back")} onPress={goBack}>
+					<BackIcon colorClassName="accent-icon-primary" size={ICON_SIZE} />
+				</IconButton>
+			</View>
 			<OfflineNotice className="px-4 pb-2" />
-			<ScrollView
-				contentContainerStyle={{
-					paddingBottom: insets.bottom + BOTTOM_PADDING,
-				}}
-				showsVerticalScrollIndicator={false}
-			>
-				{notFound ? (
-					<EmptyState
-						body={t("stationDetail.notFound.body")}
-						title={t("stationDetail.notFound.title")}
-					/>
-				) : null}
-				{station === null ? null : (
-					<StationBody
-						lines={lines}
-						onOpenTrain={openTrain}
-						onRetry={retry}
-						station={station}
-						viewQuery={viewQuery}
-						visible={visible}
-					/>
-				)}
-			</ScrollView>
+			{notFound ? (
+				<EmptyState
+					body={t("stationDetail.notFound.body")}
+					title={t("stationDetail.notFound.title")}
+				/>
+			) : null}
 		</View>
 	);
+}
+
+/** 08 역 상세. 전면 지도와 3단계 시트. 도착판은 15초마다 다시 받는다. */
+export default function StationDetailScreen() {
+	const { key } = useLocalSearchParams<{ key: string }>();
+	const indexQuery = useQuery({
+		queryFn: () => loadSearchIndex(serverClient, stationRefCache),
+		queryKey: ["search-index"],
+		staleTime: MAP_REF_STALE_MS,
+	});
+	const station = useMemo(
+		() => indexQuery.data?.stations.find((entry) => entry.key === key) ?? null,
+		[indexQuery.data, key]
+	);
+	if (station === null) {
+		const notFound = indexQuery.isError || indexQuery.data !== undefined;
+		return <StationFallback notFound={notFound} />;
+	}
+	return <StationScreen station={station} />;
 }

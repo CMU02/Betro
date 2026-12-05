@@ -1,5 +1,6 @@
 import { t } from "@/lib/i18n/t";
 import type { NearbyTrain } from "@/lib/map/use-nearby-trains";
+import type { StationViewDirection } from "./detail-client";
 import type { StationDirectionRow } from "./station-model";
 
 const SUMMARY_SEPARATOR = " · ";
@@ -41,4 +42,30 @@ export function stationSummary(directions: StationDirectionRow[]): string {
 	return parts.length === 0
 		? t("stationDetail.noArrivals")
 		: parts.join(SUMMARY_SEPARATOR);
+}
+
+/** 모든 방향에 도착 열차도 배차간격도 없으면(배차간격이 null이면 운행 시간 밖이다) 오늘 운행이 끝난 것이다. */
+export function stationServiceEnded(
+	directions: readonly StationViewDirection[]
+): boolean {
+	return (
+		directions.length > 0 &&
+		directions.every(
+			(direction) =>
+				direction.approaching.length === 0 && direction.headwayMs === null
+		)
+	);
+}
+
+/** 운행 종료 카드의 안내. 방면마다 첫차 시각을 "성수 방면 05:30" 꼴로 잇는다. */
+export function stationEndedBody(directions: StationDirectionRow[]): string {
+	const firsts: string[] = [];
+	for (const direction of directions) {
+		if (direction.firstLabel !== null) {
+			firsts.push(`${direction.directionLabel} ${direction.firstLabel}`);
+		}
+	}
+	return firsts.length === 0
+		? t("stationDetail.noService")
+		: t("stationDetail.endedBody", { first: firsts.join(", ") });
 }

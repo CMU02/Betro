@@ -744,6 +744,8 @@ export const ko = {
 	stationDetail: {
 		arrivals: "{line} 도착 정보",
 		direction: "{name} 방면",
+		ended: "오늘 운행이 끝났어요",
+		endedBody: "내일 첫차는 {first}예요",
 		favorite: "즐겨찾기",
 		favoriteRemove: "즐겨찾기 해제",
 		first: "첫차",
@@ -761,6 +763,7 @@ export const ko = {
 			body: "인터넷 연결을 확인하고 다시 시도해 주세요",
 			title: "도착 정보를 불러오지 못했어요",
 		},
+		updated: "{seconds}초 전 갱신",
 	},
 	/** 08 정류장 상세 */
 	stopDetail: {
