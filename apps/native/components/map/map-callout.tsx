@@ -2,6 +2,7 @@ import { NaverMapMarkerOverlay } from "@mj-studio/react-native-naver-map";
 import { View } from "react-native";
 
 import { AppText } from "@/components/ui/app-text";
+import { useAppTheme } from "@/contexts/app-theme-context";
 
 const CALLOUT_ANCHOR = { x: 0.5, y: 1 } as const;
 /** labelS 글자 한 칸의 대략 너비. 한글 기준으로 넉넉히 잡고, 남는 폭은 가운데 정렬로 비운다. */
@@ -37,7 +38,8 @@ export interface MapCalloutProps {
 
 /**
  * 지도 위 주체(역·정류장) 이름표. 글자색과 배경색을 뒤집은 둥근 칩과 아래 꼬리다.
- * iOS는 이 뷰를 한 번만 찍으므로 글자가 바뀌면 `key`로 그림을 다시 만든다(vehicle-markers.tsx 참고).
+ * iOS는 이 뷰를 한 번만 찍으므로 글자나 테마가 바뀌면 `key`로 그림을 다시 만든다(vehicle-markers.tsx 참고).
+ * 틀의 크기가 고정이라 글자 크기 설정을 따르지 않는다(커지면 칩과 꼬리가 잘린다).
  * 칩에는 테두리가 없어 `overflow-hidden`이 필요 없고, 그림자가 잘리지 않게 두지 않는다.
  */
 export function MapCallout({
@@ -46,6 +48,7 @@ export function MapCallout({
 	latitude,
 	longitude,
 }: MapCalloutProps) {
+	const { isDark } = useAppTheme();
 	const width = Math.ceil(label.length * CHAR_WIDTH) + CHIP_PADDING_X;
 	const height = CHIP_HEIGHT + TAIL_OVERHANG + lift;
 	return (
@@ -59,7 +62,7 @@ export function MapCallout({
 			<View
 				className="items-center"
 				collapsable={false}
-				key={label}
+				key={`${label}/${isDark ? "dark" : "light"}`}
 				style={{ height, width }}
 			>
 				<View
@@ -67,6 +70,7 @@ export function MapCallout({
 					style={SHADOW_STYLE}
 				>
 					<AppText
+						allowFontScaling={false}
 						className="text-bg-canvas"
 						numberOfLines={1}
 						variant="labelS"

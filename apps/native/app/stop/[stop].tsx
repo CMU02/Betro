@@ -234,7 +234,10 @@ function StopScreen({
 		[data.lat, data.lng]
 	);
 	const mapFailed = useMemo(
-		() => (mapRetry === null ? null : { onRetry: mapRetry }),
+		() =>
+			mapRetry === null
+				? null
+				: { body: t("detailMap.mapFailed.body"), onRetry: mapRetry },
 		[mapRetry]
 	);
 	const openRoute = useCallback(

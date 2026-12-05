@@ -1,9 +1,9 @@
 import { NaverMapMarkerOverlay } from "@mj-studio/react-native-naver-map";
 import { cn } from "heroui-native";
 import { BusFrontIcon, TrainFrontIcon } from "lucide-react-native";
-import { memo, useCallback, useEffect, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import { View } from "react-native";
-import { withUniwind } from "uniwind";
+import { useCSSVariable, withUniwind } from "uniwind";
 
 import { type MotionState, pointAlong, positionAt } from "@/lib/map/motion";
 import { useMapVisible } from "@/lib/map/use-map-visible";
@@ -62,13 +62,21 @@ function useFrameClock(enabled: boolean): number {
 	return now;
 }
 
+/** 네이티브 캡션 색. 라이브러리 기본(검정 글자, 투명 테두리)은 야간 지도에서 안 보여 테마 토큰을 넘긴다. */
+interface CaptionColors {
+	color?: string;
+	haloColor?: string;
+}
+
 const VehicleMarker = memo(function VehicleMarkerView({
+	captionColors,
 	latitude,
 	longitude,
 	onPress,
 	selected,
 	vehicle,
 }: {
+	captionColors: CaptionColors;
 	latitude: number;
 	longitude: number;
 	onPress?: (key: string) => void;
@@ -83,7 +91,7 @@ const VehicleMarker = memo(function VehicleMarkerView({
 		<NaverMapMarkerOverlay
 			alpha={estimated ? ESTIMATED_ALPHA : 1}
 			anchor={MARKER_ANCHOR}
-			caption={caption ? { text: caption } : undefined}
+			caption={caption ? { ...captionColors, text: caption } : undefined}
 			height={size}
 			latitude={latitude}
 			longitude={longitude}
@@ -130,6 +138,15 @@ export function VehicleMarkers({
 }) {
 	const visible = useMapVisible();
 	const now = useFrameClock(smooth && visible && vehicles.length > 0);
+	const textColor = useCSSVariable("--color-text-primary");
+	const haloColor = useCSSVariable("--color-bg-canvas");
+	const captionColors = useMemo<CaptionColors>(
+		() => ({
+			color: typeof textColor === "string" ? textColor : undefined,
+			haloColor: typeof haloColor === "string" ? haloColor : undefined,
+		}),
+		[textColor, haloColor]
+	);
 	return (
 		<>
 			{vehicles.map((vehicle) => {
@@ -141,6 +158,7 @@ export function VehicleMarkers({
 				}
 				return (
 					<VehicleMarker
+						captionColors={captionColors}
 						// 시간표 열차와 실시간 열차가 같은 마커를 이어 쓰지 않게 한다.
 						key={`${vehicle.key}/${vehicle.estimated === true}`}
 						latitude={at.latitude}

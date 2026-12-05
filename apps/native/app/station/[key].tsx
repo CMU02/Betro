@@ -424,7 +424,10 @@ function StationScreen({ station }: { station: SearchStation }) {
 
 	const { failed: mapLoadFailed, retry: retryMap } = nearby;
 	const mapFailed = useMemo(
-		() => (mapLoadFailed ? { onRetry: retryMap } : null),
+		() =>
+			mapLoadFailed
+				? { body: t("detailMap.mapFailed.body"), onRetry: retryMap }
+				: null,
 		[mapLoadFailed, retryMap]
 	);
 	const retry = useCallback(() => {
