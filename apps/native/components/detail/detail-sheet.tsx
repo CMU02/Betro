@@ -30,6 +30,8 @@ import { t } from "@/lib/i18n/t";
 const CONTENT_BOTTOM_GAP = 16;
 /** 손잡이(w-9 h-1)는 작아서 누르기 쉽게 위아래로 이만큼 넓힌다. */
 const GRABBER_HIT_SLOP = { bottom: 12, left: 24, right: 24, top: 12 } as const;
+/** 세로로 이만큼 움직여야 끌기로 본다. 그 전의 누르기는 손잡이 Pressable이 받는다. */
+const PAN_ACTIVE_OFFSET_Y: [number, number] = [-8, 8];
 const SPRING = { damping: 28, mass: 1, stiffness: 260 } as const;
 
 export interface DetailSheetProps {
@@ -92,6 +94,7 @@ export function DetailSheet({
 	}, [detent, detents, onDetentChange, screenHeight]);
 
 	const pan = Gesture.Pan()
+		.activeOffsetY(PAN_ACTIVE_OFFSET_Y)
 		.onBegin(() => {
 			"worklet";
 			dragStartY.value = translateY.value;
@@ -104,9 +107,14 @@ export function DetailSheet({
 				Math.max(detents.full, next)
 			);
 		})
-		.onFinalize((event) => {
+		.onEnd((event, success) => {
 			"worklet";
-			scheduleOnRN(release, translateY.value, event.velocityY);
+			// 취소됐으면 끌기 시작 위치의 단계로 돌아간다.
+			if (success) {
+				scheduleOnRN(release, translateY.value, event.velocityY);
+				return;
+			}
+			scheduleOnRN(release, dragStartY.value, 0);
 		});
 
 	const sheetStyle = useAnimatedStyle(() => ({
