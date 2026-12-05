@@ -75,6 +75,7 @@ const FAINT_LINE_OPACITY = 0.35;
 const NO_SPANS: { fromM: number; toM: number }[] = [];
 const NO_VEHICLES: BusSnapshotVehicle[] = [];
 const NO_DIRECTIONS: string[] = [];
+const MS_PER_SEC = 1000;
 
 const TAG_KEY: Record<EtaStatus["kind"], MessageKey> = {
 	ended: "eta.ended",
@@ -180,10 +181,13 @@ function FreshnessRow({
 	freshness,
 	headway,
 	running,
+	updatedSeconds,
 }: {
 	freshness: BusFreshness;
 	headway: EtaStatus | null;
 	running: number;
+	/** 노선 보기의 상류 시각에서 지난 초. 받은 적이 없으면 null이다. */
+	updatedSeconds: number | null;
 }) {
 	const { live, showRunning, showTag } = freshness;
 	return (
@@ -204,6 +208,11 @@ function FreshnessRow({
 					{headway.text}
 				</AppText>
 			)}
+			{showTag && updatedSeconds !== null ? (
+				<AppText className="text-text-secondary" variant="caption">
+					{t("busDetail.updated", { seconds: updatedSeconds })}
+				</AppText>
+			) : null}
 		</View>
 	);
 }
@@ -326,12 +335,14 @@ function RouteHeader({
 	headway,
 	route,
 	running,
+	updatedSeconds,
 }: {
 	direction: string | null;
 	freshness: BusFreshness;
 	headway: EtaStatus | null;
 	route: BusRouteViewResponse["route"] | null;
 	running: number;
+	updatedSeconds: number | null;
 }) {
 	return (
 		<View className="gap-2 px-4 pt-1 pb-3">
@@ -357,7 +368,12 @@ function RouteHeader({
 					{t("busDetail.direction", { name: direction })}
 				</AppText>
 			)}
-			<FreshnessRow freshness={freshness} headway={headway} running={running} />
+			<FreshnessRow
+				freshness={freshness}
+				headway={headway}
+				running={running}
+				updatedSeconds={updatedSeconds}
+			/>
 		</View>
 	);
 }
@@ -484,6 +500,8 @@ export default function BusRouteDetailScreen() {
 				? []
 				: spans.map((span, index) => ({
 						alightM: span.toM,
+						// 진한 구간의 시작일 뿐 승차가 아니라 점은 찍지 않는다.
+						boardDot: false,
 						boardM: span.fromM,
 						color,
 						// 옅은 전체 선은 한 번만 그려야 겹쳐 진해지지 않는다.
@@ -534,6 +552,11 @@ export default function BusRouteDetailScreen() {
 		loading: viewQuery.isPending,
 		running,
 	});
+	const fetchedAt = view?.fetchedAt ?? null;
+	const updatedSeconds =
+		fetchedAt === null
+			? null
+			: Math.max(0, Math.floor((now - fetchedAt) / MS_PER_SEC));
 	return (
 		// 지도가 생기면 새 노선 영역으로 카메라를 다시 잡도록 지도 유무로 key를 가른다.
 		<DetailMapScreen
@@ -589,6 +612,7 @@ export default function BusRouteDetailScreen() {
 					headway={model?.headway ?? null}
 					route={route}
 					running={running}
+					updatedSeconds={updatedSeconds}
 				/>
 			}
 		/>
