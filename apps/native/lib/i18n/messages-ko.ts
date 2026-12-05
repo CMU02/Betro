@@ -189,6 +189,17 @@ export const ko = {
 		},
 		title: "데이터 출처",
 	},
+	/** 역·정류장·노선 상세의 지도 */
+	detailMap: {
+		mapFailed: {
+			body: "도착 정보는 아래에서 계속 볼 수 있어요",
+			title: "지도를 불러오지 못했어요",
+		},
+		myLocation: "내 위치",
+		recenterRoute: "노선 전체 보기",
+		recenterStation: "역으로 돌아가기",
+		recenterStop: "정류장으로 돌아가기",
+	},
 	/** 역·정류장·노선 상세의 아래 시트 */
 	detailSheet: {
 		collapse: "시트 접기",

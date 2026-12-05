@@ -27,6 +27,8 @@ const ESTIMATED_ALPHA = 0.7;
 type Shape = readonly [number, number][];
 
 export interface MarkerVehicle {
+	/** 마커 옆에 네이티브 캡션으로 그리는 글자(예: 차량 번호). */
+	caption?: string;
 	color: string;
 	/** 시간표 위치 열차(14). 흐리게 그린다. */
 	estimated?: true;
@@ -73,7 +75,7 @@ const VehicleMarker = memo(function VehicleMarkerView({
 	selected: boolean;
 	vehicle: MarkerVehicle;
 }) {
-	const { color, estimated, key, kind } = vehicle;
+	const { caption, color, estimated, key, kind } = vehicle;
 	const handleTap = useCallback(() => onPress?.(key), [onPress, key]);
 	const size = selected ? SELECTED_MARKER_SIZE : MARKER_SIZE;
 	const Icon = kind === "bus" ? BusFront : TrainFront;
@@ -81,6 +83,7 @@ const VehicleMarker = memo(function VehicleMarkerView({
 		<NaverMapMarkerOverlay
 			alpha={estimated ? ESTIMATED_ALPHA : 1}
 			anchor={MARKER_ANCHOR}
+			caption={caption ? { text: caption } : undefined}
 			height={size}
 			latitude={latitude}
 			longitude={longitude}
