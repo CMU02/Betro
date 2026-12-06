@@ -65,3 +65,24 @@ export async function locateOnce(
 	}
 	return await getPosition();
 }
+
+/**
+ * 그릴 노선 목록. `include`는 항상 앞에 두고(중복 없이), 남는 자리를 가까운 순서(`ranked`)로 채워 `max`개까지 만든다.
+ * `include`가 `max`보다 많아도 모두 남긴다.
+ */
+export function nearbyLineList(
+	include: readonly string[],
+	ranked: readonly string[],
+	max: number
+): string[] {
+	const result = [...new Set(include)];
+	for (const line of ranked) {
+		if (result.length >= max) {
+			break;
+		}
+		if (!result.includes(line)) {
+			result.push(line);
+		}
+	}
+	return result;
+}

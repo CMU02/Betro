@@ -180,6 +180,18 @@ export function loadRefMap(leg: MapLineRef): Promise<BusMap | SubwayMap> {
 	);
 }
 
+/**
+ * 지하철 노선 참조 지도 쿼리. 지도 탭(근처 노선)·역 상세·즐겨찾기가 같은 캐시 칸을 써서 노선마다 한 번만 받는다.
+ * 키는 `useMapData`의 구간 지도(`["map", "ref", refKey(leg)]`)와 같다.
+ */
+export function subwayRefMapQuery(line: string) {
+	return {
+		queryFn: () => loadRefMap({ line, mode: "subway" }) as Promise<SubwayMap>,
+		queryKey: ["map", "ref", refKey({ line, mode: "subway" })],
+		staleTime: MAP_REF_STALE_MS,
+	};
+}
+
 function buildLegTrack(leg: Leg, map: RefMap): LegTrack | null {
 	if (map === null) {
 		return null;

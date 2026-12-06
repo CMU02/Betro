@@ -1,9 +1,9 @@
 import { NaverMapMarkerOverlay } from "@mj-studio/react-native-naver-map";
 import { cn } from "heroui-native";
 import { BusFrontIcon, TrainFrontIcon } from "lucide-react-native";
-import { memo, useCallback, useEffect, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import { View } from "react-native";
-import { withUniwind } from "uniwind";
+import { useCSSVariable, withUniwind } from "uniwind";
 
 import { type MotionState, pointAlong, positionAt } from "@/lib/map/motion";
 import { useMapVisible } from "@/lib/map/use-map-visible";
@@ -27,6 +27,8 @@ const ESTIMATED_ALPHA = 0.7;
 type Shape = readonly [number, number][];
 
 export interface MarkerVehicle {
+	/** 마커 옆에 네이티브 캡션으로 그리는 글자(예: 차량 번호). */
+	caption?: string;
 	color: string;
 	/** 시간표 위치 열차(14). 흐리게 그린다. */
 	estimated?: true;
@@ -60,20 +62,28 @@ function useFrameClock(enabled: boolean): number {
 	return now;
 }
 
+/** 네이티브 캡션 색. 라이브러리 기본(검정 글자, 투명 테두리)은 야간 지도에서 안 보여 테마 토큰을 넘긴다. */
+interface CaptionColors {
+	color?: string;
+	haloColor?: string;
+}
+
 const VehicleMarker = memo(function VehicleMarkerView({
+	captionColors,
 	latitude,
 	longitude,
 	onPress,
 	selected,
 	vehicle,
 }: {
+	captionColors: CaptionColors;
 	latitude: number;
 	longitude: number;
 	onPress?: (key: string) => void;
 	selected: boolean;
 	vehicle: MarkerVehicle;
 }) {
-	const { color, estimated, key, kind } = vehicle;
+	const { caption, color, estimated, key, kind } = vehicle;
 	const handleTap = useCallback(() => onPress?.(key), [onPress, key]);
 	const size = selected ? SELECTED_MARKER_SIZE : MARKER_SIZE;
 	const Icon = kind === "bus" ? BusFront : TrainFront;
@@ -81,6 +91,7 @@ const VehicleMarker = memo(function VehicleMarkerView({
 		<NaverMapMarkerOverlay
 			alpha={estimated ? ESTIMATED_ALPHA : 1}
 			anchor={MARKER_ANCHOR}
+			caption={caption ? { ...captionColors, text: caption } : undefined}
 			height={size}
 			latitude={latitude}
 			longitude={longitude}
@@ -88,10 +99,15 @@ const VehicleMarker = memo(function VehicleMarkerView({
 			width={size}
 			zIndex={selected ? SELECTED_Z_INDEX : 0}
 		>
-			{/* 생김새가 바뀌는 값을 key로 넘겨야 SDK가 마커 그림을 다시 만든다. */}
+			{/*
+			 * 생김새가 바뀌는 값을 key로 넘겨야 SDK가 마커 그림을 다시 만든다.
+			 * overflow-hidden은 빼면 안 된다. iOS는 이 뷰를 renderInContext로 한 번 찍는데, 클리핑 없이 테두리가 있으면
+			 * RN이 배경·테두리를 zPosition이 음수인 하위 레이어로 그리고, renderInContext는 zPosition을 무시해
+			 * 그 배경이 아이콘을 덮는다(선택한 마커의 아이콘이 사라지던 원인). 클리핑하면 layer 자체의 배경·테두리를 쓴다.
+			 */}
 			<View
 				className={cn(
-					"items-center justify-center rounded-sm",
+					"items-center justify-center overflow-hidden rounded-sm",
 					selected ? "size-9 border-2 border-accent-primary" : "size-7"
 				)}
 				collapsable={false}
@@ -122,6 +138,15 @@ export function VehicleMarkers({
 }) {
 	const visible = useMapVisible();
 	const now = useFrameClock(smooth && visible && vehicles.length > 0);
+	const textColor = useCSSVariable("--color-text-primary");
+	const haloColor = useCSSVariable("--color-bg-canvas");
+	const captionColors = useMemo<CaptionColors>(
+		() => ({
+			color: typeof textColor === "string" ? textColor : undefined,
+			haloColor: typeof haloColor === "string" ? haloColor : undefined,
+		}),
+		[textColor, haloColor]
+	);
 	return (
 		<>
 			{vehicles.map((vehicle) => {
@@ -133,6 +158,7 @@ export function VehicleMarkers({
 				}
 				return (
 					<VehicleMarker
+						captionColors={captionColors}
 						// 시간표 열차와 실시간 열차가 같은 마커를 이어 쓰지 않게 한다.
 						key={`${vehicle.key}/${vehicle.estimated === true}`}
 						latitude={at.latitude}

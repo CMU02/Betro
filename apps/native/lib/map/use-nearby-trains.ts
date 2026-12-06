@@ -19,13 +19,16 @@ import {
 	type SubwayTrack,
 	subwayTrackPoint,
 } from "./motion";
-import { type Coordinate, NEARBY_RADIUS_M, nearbyLines } from "./nearby";
+import {
+	type Coordinate,
+	NEARBY_RADIUS_M,
+	nearbyLineList,
+	nearbyLines,
+} from "./nearby";
 import { branchForTrain, trainsNear, trainsOnLines } from "./nearby-trains";
 import {
-	loadRefMap,
-	MAP_REF_STALE_MS,
-	refKey,
 	SNAPSHOT_INTERVAL_MS,
+	subwayRefMapQuery,
 	useVisiblePoll,
 } from "./use-map-data";
 import { useMapVisible } from "./use-map-visible";
@@ -41,6 +44,7 @@ const NEARBY_MAX_LINES = 3;
  */
 const NEARBY_TRAIN_RADIUS_M = 4000;
 /** 역 좌표 목록은 하루 단위로 바뀐다. */
+const NO_LINES: readonly string[] = [];
 const STATIONS_STALE_MS = 60 * 60 * 1000;
 
 export interface NearbyPath {
@@ -56,6 +60,8 @@ export interface NearbyTrain {
 	/** 마지막 관측 위치(움직임 보정 없이). */
 	observedPosition: { bearing: number; latitude: number; longitude: number };
 	shape: SubwayTrack["shape"];
+	/** 도착 행의 열차 번호와 맞출 때 쓴다(`vehicle.rawTrainNo`). */
+	trainNo: string;
 }
 
 interface LineTracks {
@@ -106,6 +112,7 @@ function advanceLine(
 				motion: observed.state,
 				observedPosition: at,
 				shape: track.shape,
+				trainNo: vehicle.rawTrainNo,
 			});
 		}
 	}
@@ -124,10 +131,18 @@ async function loadStations() {
  * 장소가 없을 때 내 위치 근처 지하철 노선의 열차(지도 설계 2.5). 근처 노선은 기기에서 고르고,
  * 서버에는 노선 ref로 참조 지도만 받는다. 위치는 보내지 않는다. 폴링은 지도가 보일 때만 돈다(4.5).
  */
-export function useNearbyTrains(here: Coordinate | null): {
+export function useNearbyTrains(
+	here: Coordinate | null,
+	/** 거리와 상관없이 항상 그릴 노선 ref(역 상세의 이 역 노선). 생략하면 가까운 노선만 쓴다. */
+	include: readonly string[] = NO_LINES
+): {
 	/** 근처 지하철이 시간표 추정 모드인가(14). */
 	estimatedMode: boolean;
+	/** 노선 지도나 역 목록을 못 받았다. `include`가 있으면 그 노선 지도만 따진다. */
+	failed: boolean;
 	paths: NearbyPath[];
+	/** 실패한 노선 지도와 역 목록을 다시 받는다. */
+	retry: () => void;
 	trains: NearbyTrain[];
 } {
 	const visible = useMapVisible();
@@ -137,24 +152,45 @@ export function useNearbyTrains(here: Coordinate | null): {
 		queryKey: ["map", "subway-stations"],
 		staleTime: STATIONS_STALE_MS,
 	});
+	const includeKey = include.join(",");
 	const lines = useMemo(
 		() =>
-			here === null || stations.data === undefined
+			here === null
 				? []
-				: nearbyLines(stations.data, here, NEARBY_RADIUS_M).slice(
-						0,
+				: nearbyLineList(
+						includeKey === "" ? [] : includeKey.split(","),
+						stations.data === undefined
+							? []
+							: nearbyLines(stations.data, here, NEARBY_RADIUS_M),
 						NEARBY_MAX_LINES
 					),
-		[here, stations.data]
+		[here, includeKey, stations.data]
 	);
 
 	const refQueries = useQueries({
-		queries: lines.map((line) => ({
-			queryFn: () => loadRefMap({ line, mode: "subway" }),
-			queryKey: ["map", "ref", refKey({ line, mode: "subway" })],
-			staleTime: MAP_REF_STALE_MS,
-		})),
+		queries: lines.map((line) => subwayRefMapQuery(line)),
 	});
+	// 항상 그릴 노선(`include`)이 있으면 그 노선 지도만 본다. 역 목록은 기기 저장본이 없어 오프라인에서 늘 실패하고,
+	// 근처 노선 하나가 실패해도 이 역 노선은 그려져 있으므로 지도 실패 안내로 덮지 않는다.
+	const includeLines = new Set(includeKey === "" ? [] : includeKey.split(","));
+	const failed =
+		here !== null &&
+		(includeLines.size > 0
+			? refQueries.some(
+					(query, index) =>
+						query.isError && includeLines.has(lines[index] ?? "")
+				)
+			: stations.isError || refQueries.some((query) => query.isError));
+	const retry = () => {
+		if (stations.isError) {
+			stations.refetch();
+		}
+		for (const query of refQueries) {
+			if (query.isError) {
+				query.refetch();
+			}
+		}
+	};
 	const refDataKey = refQueries.map((query) => query.dataUpdatedAt).join(",");
 	const refMaps = refQueries.map((query) => query.data ?? null);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: refMaps는 매 렌더 새 배열이라 갱신 시각(refDataKey)을 키로 쓴다.
@@ -237,5 +273,5 @@ export function useNearbyTrains(here: Coordinate | null): {
 		[here, trains]
 	);
 
-	return { estimatedMode, paths, trains: shown };
+	return { estimatedMode, failed, paths, retry, trains: shown };
 }

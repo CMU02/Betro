@@ -1,23 +1,20 @@
-import { NaverMapView } from "@mj-studio/react-native-naver-map";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { BusFrontIcon, StarIcon } from "lucide-react-native";
+import { BusFrontIcon, ChevronLeftIcon, StarIcon } from "lucide-react-native";
 import {
 	useCallback,
 	useEffect,
 	useMemo,
-	useRef,
 	useState,
 	useSyncExternalStore,
 } from "react";
-import { Pressable, ScrollView, View } from "react-native";
+import { Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useCSSVariable, withUniwind } from "uniwind";
+import { DetailMapScreen } from "@/components/detail/detail-map-screen";
+import { DirectionArrows } from "@/components/map/direction-arrows";
 import { RouteLines } from "@/components/map/route-lines";
-import {
-	type MarkerVehicle,
-	VehicleMarkers,
-} from "@/components/map/vehicle-markers";
+import { VehicleMarkers } from "@/components/map/vehicle-markers";
 import { LineBadge } from "@/components/transit/line-badge";
 import { TimelineStop } from "@/components/transit/timeline-stop";
 import { AppText } from "@/components/ui/app-text";
@@ -28,25 +25,23 @@ import { OfflineNotice } from "@/components/ui/offline-notice";
 import { Section } from "@/components/ui/section";
 import { Segmented } from "@/components/ui/segmented";
 import { StatusTag } from "@/components/ui/status-tag";
-import { TopBar } from "@/components/ui/top-bar";
 import { useAppTheme } from "@/contexts/app-theme-context";
-import { busFreshnessOf } from "@/lib/detail/bus-freshness";
+import { type BusFreshness, busFreshnessOf } from "@/lib/detail/bus-freshness";
+import { busRefMapQuery, busRouteViewQuery } from "@/lib/detail/bus-queries";
 import {
 	type BusRouteModel,
 	type BusTimelineStop,
 	busRouteModel,
+	directionSpansM,
 	lineVehicles,
 } from "@/lib/detail/bus-route-model";
 import {
-	type BusRouteViewSnapshot,
 	busRouteUnavailable,
 	busRouteViewAt,
-	settleBusRouteView,
 } from "@/lib/detail/bus-route-view-poll";
-import {
-	type BusRouteViewResponse,
-	fetchBusRouteView,
-} from "@/lib/detail/detail-client";
+import type { BusRouteViewResponse } from "@/lib/detail/detail-client";
+import { useBusMarkers } from "@/lib/detail/use-bus-markers";
+import { useBusSnapshot } from "@/lib/detail/use-bus-snapshot";
 import { useNowMs } from "@/lib/detail/use-now-ms";
 import { useScreenVisible } from "@/lib/detail/use-screen-visible";
 import { appFavorites } from "@/lib/favorites/app-favorites";
@@ -55,41 +50,32 @@ import { t } from "@/lib/i18n/t";
 import type { MessageKey } from "@/lib/i18n/translate";
 import { appWatchRegistry } from "@/lib/map/app-watch-registry";
 import { lineColor } from "@/lib/map/line-color";
-import {
-	type BusMap,
-	type BusSnapshot,
-	type BusSnapshotVehicle,
-	fetchSnapshot,
-} from "@/lib/map/map-client";
-import { mapThemeProps } from "@/lib/map/map-theme";
-import {
-	busTrackPoint,
-	createBusTrack,
-	cumulativeM,
-	type MotionState,
-	observe,
-} from "@/lib/map/motion";
-import { loadRefMap, MAP_REF_STALE_MS } from "@/lib/map/use-map-data";
-import { serverClient } from "@/lib/server/app-server";
+import type { BusSnapshotVehicle } from "@/lib/map/map-client";
+import { cumulativeM } from "@/lib/map/motion";
+import { regionOf } from "@/lib/map/route-shape";
 import type { EtaStatus } from "@/lib/transit/eta-status";
 import { hexWithAlpha, type ThemeMode } from "@/theme/tokens";
 
 const Star = withUniwind(StarIcon);
 const BusIcon = withUniwind(BusFrontIcon);
+const BackIcon = withUniwind(ChevronLeftIcon);
 
 const WATCH_OWNER = "bus-detail";
 const STAR_SIZE = 22;
-const MAP_HEIGHT = 220;
+const ICON_SIZE = 20;
+const ROUTE_PADDING_RATIO = 0.15;
+/** 노선 참조 지도를 못 받았을 때 지도를 띄울 서울 시청 근처. */
+const SEOUL_CAMERA = {
+	latitude: 37.5665,
+	longitude: 126.978,
+	zoom: 11,
+} as const;
 const BUS_ICON_SIZE = 16;
-const BOTTOM_PADDING = 16;
 const FAINT_LINE_OPACITY = 0.35;
-/** 스냅샷은 10초, 노선 보기는 30초마다 다시 받는다. 서버는 60초 캐시라 상류 호출은 늘지 않는다. */
-const SNAPSHOT_POLL_MS = 10_000;
-const VIEW_POLL_MS = 30_000;
-const MAP_STYLE = { height: MAP_HEIGHT } as const;
+const NO_SPANS: { fromM: number; toM: number }[] = [];
 const NO_VEHICLES: BusSnapshotVehicle[] = [];
-const NO_MARKERS: MarkerVehicle[] = [];
 const NO_DIRECTIONS: string[] = [];
+const MS_PER_SEC = 1000;
 
 const TAG_KEY: Record<EtaStatus["kind"], MessageKey> = {
 	ended: "eta.ended",
@@ -117,142 +103,10 @@ function useWatchLine(line: string, visible: boolean) {
 	useEffect(() => () => appWatchRegistry.release(WATCH_OWNER), []);
 }
 
-/** 버스 스냅샷. 304이면 앞서 받은 값을 그대로 둔다. */
-function useBusSnapshot(visible: boolean): BusSnapshot | null {
-	const etag = useRef<string | null>(null);
-	const last = useRef<BusSnapshot | null>(null);
-	const query = useQuery({
-		queryFn: async () => {
-			const result = await fetchSnapshot(serverClient, "bus", etag.current);
-			if (result.ok && result.value !== "not-modified") {
-				etag.current = result.value.etag;
-				last.current = result.value.snapshot as BusSnapshot;
-			}
-			return last.current;
-		},
-		queryKey: ["bus-detail", "snapshot"],
-		refetchInterval: visible ? SNAPSHOT_POLL_MS : false,
-		staleTime: 0,
-	});
-	return query.data ?? null;
-}
-
 /** 서버가 모르는 노선(경기·인천 포함)이면 invalid다. 폴링 실패는 마지막 값과 받은 시각을 둔다. */
 function useRouteView(line: string, visible: boolean) {
 	const queryClient = useQueryClient();
-	const queryKey = ["bus-detail", "view", line];
-	return useQuery({
-		queryFn: async () =>
-			settleBusRouteView(
-				queryClient.getQueryData<BusRouteViewSnapshot>(queryKey),
-				await fetchBusRouteView(serverClient, line),
-				Date.now()
-			),
-		queryKey,
-		refetchInterval: visible ? VIEW_POLL_MS : false,
-		staleTime: 0,
-	});
-}
-
-/** 관측이 들어올 때마다 차량별 움직임을 이어 간다. */
-function useMarkers(
-	map: BusMap | null,
-	vehicles: BusSnapshotVehicle[],
-	color: string
-): MarkerVehicle[] {
-	const motion = useRef(new Map<string, MotionState>());
-	const track = useMemo(
-		() => (map === null ? null : createBusTrack(map)),
-		[map]
-	);
-	return useMemo(() => {
-		if (track === null) {
-			return NO_MARKERS;
-		}
-		const seen = new Set<string>();
-		const markers: MarkerVehicle[] = [];
-		for (const vehicle of vehicles) {
-			const point = busTrackPoint(track, vehicle);
-			if (point === null) {
-				continue;
-			}
-			seen.add(vehicle.vehId);
-			const next = observe(motion.current.get(vehicle.vehId) ?? null, point);
-			motion.current.set(vehicle.vehId, next.state);
-			markers.push({
-				color,
-				key: vehicle.vehId,
-				kind: "bus",
-				motion: next.state,
-				observedPosition: { latitude: vehicle.lat, longitude: vehicle.lng },
-				shape: track.shape,
-			});
-		}
-		for (const key of motion.current.keys()) {
-			if (!seen.has(key)) {
-				motion.current.delete(key);
-			}
-		}
-		return markers;
-	}, [track, vehicles, color]);
-}
-
-function RouteMap({
-	color,
-	map,
-	markers,
-	onPressVehicle,
-	selectedVehicleId,
-}: {
-	color: string;
-	map: BusMap;
-	markers: MarkerVehicle[];
-	onPressVehicle: (key: string) => void;
-	selectedVehicleId: string | null;
-}) {
-	const { isDark } = useAppTheme();
-	const [first] = map.shape;
-	const lines = useMemo(() => {
-		const total = cumulativeM(map.shape).at(-1) ?? 0;
-		return [
-			{
-				// 노선 전체를 진하게 그리려고 시작부터 끝까지를 승하차로 넘긴다.
-				alightM: total,
-				boardM: 0,
-				color,
-				faintColor: hexWithAlpha(color, FAINT_LINE_OPACITY),
-				key: map.line,
-				shape: map.shape,
-			},
-		];
-	}, [map, color]);
-	if (first === undefined) {
-		return null;
-	}
-	return (
-		<View className="overflow-hidden rounded-lg">
-			<NaverMapView
-				initialCamera={{ latitude: first[1], longitude: first[0], zoom: 13 }}
-				{...mapThemeProps(isDark)}
-				isExtentBoundedInKorea
-				isShowCompass={false}
-				isShowLocationButton={false}
-				isShowScaleBar={false}
-				isShowZoomControls={false}
-				isTiltGesturesEnabled={false}
-				locale="ko"
-				style={MAP_STYLE}
-			>
-				<RouteLines legs={lines} />
-				<VehicleMarkers
-					onPress={onPressVehicle}
-					selectedKey={selectedVehicleId}
-					smooth
-					vehicles={markers}
-				/>
-			</NaverMapView>
-		</View>
-	);
+	return useQuery(busRouteViewQuery(line, visible, queryClient));
 }
 
 function StopRow({
@@ -323,44 +177,43 @@ function VehicleSummary({
 	);
 }
 
-function Freshness({
+function FreshnessRow({
+	freshness,
 	headway,
-	loading,
 	running,
-	view,
+	updatedSeconds,
 }: {
+	freshness: BusFreshness;
 	headway: EtaStatus | null;
-	loading: boolean;
 	running: number;
-	view: BusRouteViewResponse | null;
+	/** 노선 보기의 상류 시각에서 지난 초. 받은 적이 없으면 null이다. */
+	updatedSeconds: number | null;
 }) {
-	const { live, showNotice, showRunning, showTag } = busFreshnessOf({
-		etaState: view?.etaState ?? null,
-		loading,
-		running,
-	});
+	const { live, showRunning, showTag } = freshness;
 	return (
-		<>
-			<View className="flex-row items-center gap-3">
-				{showTag ? (
-					<StatusTag
-						kind={live ? "live" : "estimated"}
-						label={t(TAG_KEY[live ? "live" : "estimated"])}
-					/>
-				) : null}
-				{showRunning ? (
-					<AppText className="text-text-secondary" variant="caption">
-						{t("busDetail.running", { n: running })}
-					</AppText>
-				) : null}
-				{headway === null ? null : (
-					<AppText className="text-text-secondary" variant="caption">
-						{headway.text}
-					</AppText>
-				)}
-			</View>
-			{showNotice ? <InlineNotice body={t("busDetail.notice")} /> : null}
-		</>
+		<View className="flex-row flex-wrap items-center gap-x-3 gap-y-1">
+			{showTag ? (
+				<StatusTag
+					kind={live ? "live" : "estimated"}
+					label={t(TAG_KEY[live ? "live" : "estimated"])}
+				/>
+			) : null}
+			{showRunning ? (
+				<AppText className="text-text-secondary" variant="caption">
+					{t("busDetail.running", { n: running })}
+				</AppText>
+			) : null}
+			{headway === null ? null : (
+				<AppText className="text-text-secondary" variant="caption">
+					{headway.text}
+				</AppText>
+			)}
+			{showTag && updatedSeconds !== null ? (
+				<AppText className="text-text-secondary" variant="caption">
+					{t("busDetail.updated", { seconds: updatedSeconds })}
+				</AppText>
+			) : null}
+		</View>
 	);
 }
 
@@ -465,6 +318,7 @@ function FavoriteStar({
 				isFavorite ? "busDetail.favoriteRemove" : "busDetail.favorite"
 			)}
 			onPress={toggleFavorite}
+			variant="glass"
 		>
 			<Star
 				colorClassName="accent-icon-primary"
@@ -475,7 +329,83 @@ function FavoriteStar({
 	);
 }
 
-/** 07 버스 노선 상세. 노선 모양과 차량, 방면별 운행 경로를 보인다. */
+function RouteHeader({
+	direction,
+	freshness,
+	headway,
+	route,
+	running,
+	updatedSeconds,
+}: {
+	direction: string | null;
+	freshness: BusFreshness;
+	headway: EtaStatus | null;
+	route: BusRouteViewResponse["route"] | null;
+	running: number;
+	updatedSeconds: number | null;
+}) {
+	return (
+		<View className="gap-2 px-4 pt-1 pb-3">
+			{route === null ? null : (
+				<View className="flex-row items-center gap-3">
+					<LineBadge
+						mode="bus"
+						name={route.shortName}
+						region="seoul"
+						routeType={route.routeType}
+					/>
+					<AppText className="flex-1" numberOfLines={1} variant="title3">
+						{route.name}
+					</AppText>
+				</View>
+			)}
+			{direction === null ? null : (
+				<AppText
+					className="text-text-secondary"
+					numberOfLines={1}
+					variant="bodyS"
+				>
+					{t("busDetail.direction", { name: direction })}
+				</AppText>
+			)}
+			<FreshnessRow
+				freshness={freshness}
+				headway={headway}
+				running={running}
+				updatedSeconds={updatedSeconds}
+			/>
+		</View>
+	);
+}
+
+/** 노선 정보를 받기 전이거나 찾을 수 없을 때의 전체 화면. 지도는 그리지 않는다. */
+function BusFallback({ unavailable }: { unavailable: boolean }) {
+	const router = useRouter();
+	const insets = useSafeAreaInsets();
+	const goBack = useCallback(() => router.back(), [router]);
+	return (
+		<View className="flex-1 bg-bg-canvas" style={{ paddingTop: insets.top }}>
+			<View className="px-4 pt-2 pb-2">
+				<IconButton accessibilityLabel={t("common.back")} onPress={goBack}>
+					<BackIcon colorClassName="accent-icon-primary" size={ICON_SIZE} />
+				</IconButton>
+			</View>
+			<OfflineNotice className="px-4 pb-2" />
+			{unavailable ? (
+				<EmptyState
+					body={t("busDetail.unavailable.body")}
+					title={t("busDetail.unavailable.title")}
+				/>
+			) : (
+				<AppText className="px-4 py-3 text-text-secondary" variant="bodyS">
+					{t("busDetail.loading")}
+				</AppText>
+			)}
+		</View>
+	);
+}
+
+/** 07 버스 노선 상세. 전면 지도에 고른 방향의 노선과 차량을 그리고, 시트에 방면별 운행 경로를 보인다. */
 export default function BusRouteDetailScreen() {
 	const params = useLocalSearchParams<{
 		line: string;
@@ -483,8 +413,6 @@ export default function BusRouteDetailScreen() {
 		veh?: string;
 	}>();
 	const { line } = params;
-	const router = useRouter();
-	const insets = useSafeAreaInsets();
 	const { isDark } = useAppTheme();
 	const visible = useScreenVisible();
 	const [selectedDirection, setSelectedDirection] = useState<string | null>(
@@ -500,11 +428,7 @@ export default function BusRouteDetailScreen() {
 	useWatchLine(line, visible);
 	const viewQuery = useRouteView(line, visible);
 	const snapshot = useBusSnapshot(visible);
-	const mapQuery = useQuery({
-		queryFn: () => loadRefMap({ line, mode: "bus" }) as Promise<BusMap>,
-		queryKey: ["map", "ref", `bus:${line}`],
-		staleTime: MAP_REF_STALE_MS,
-	});
+	const mapQuery = useQuery(busRefMapQuery(line, visible));
 	// 도착은 1초마다 다시 센다. 폴링이 오래 실패하면 마지막 응답을 추정으로 내린다.
 	const now = useNowMs(visible);
 	const viewSnapshot = viewQuery.data;
@@ -546,10 +470,67 @@ export default function BusRouteDetailScreen() {
 			view,
 		]
 	);
-	const markers = useMarkers(map, vehicles, color);
+	// 고른 차량에만 번호를 캡션으로 붙인다.
+	const caption = useCallback(
+		(vehicleId: string) =>
+			vehicleId === selectedVehicleId
+				? (vehicles.find((entry) => entry.vehId === vehicleId)?.plainNo ??
+					undefined)
+				: undefined,
+		[selectedVehicleId, vehicles]
+	);
+	const markers = useBusMarkers(map, vehicles, color, caption);
 	const running = model === null ? 0 : markers.length;
 
-	const goBack = useCallback(() => router.back(), [router]);
+	const direction = model?.direction ?? null;
+	// 고른 방향의 구간들만 진하게, 나머지(반대 방향)는 옅은 선으로 남는다. 방향 이름이 없으면 노선 전체가 진하다.
+	const spans = useMemo(() => {
+		if (map === null) {
+			return NO_SPANS;
+		}
+		const found = directionSpansM(map, direction);
+		if (found.length > 0) {
+			return found;
+		}
+		return [{ fromM: 0, toM: cumulativeM(map.shape).at(-1) ?? 0 }];
+	}, [map, direction]);
+	const lines = useMemo(
+		() =>
+			map === null
+				? []
+				: spans.map((span, index) => ({
+						alightM: span.toM,
+						// 진한 구간의 시작일 뿐 승차가 아니라 점은 찍지 않는다.
+						boardDot: false,
+						boardM: span.fromM,
+						color,
+						// 옅은 전체 선은 한 번만 그려야 겹쳐 진해지지 않는다.
+						faintColor: hexWithAlpha(
+							color,
+							index === 0 ? FAINT_LINE_OPACITY : 0
+						),
+						key: `${map.line}:${span.fromM}`,
+						shape: map.shape,
+					})),
+		[map, spans, color]
+	);
+	const camera = useMemo(() => {
+		const region =
+			map === null ? null : regionOf(map.shape, ROUTE_PADDING_RATIO);
+		return region === null ? SEOUL_CAMERA : { region };
+	}, [map]);
+	const mapFailed = useMemo(
+		() =>
+			map === null && mapQuery.isError
+				? {
+						onRetry: () => {
+							mapQuery.refetch();
+						},
+					}
+				: null,
+		[map, mapQuery]
+	);
+
 	const pickDirection = useCallback((key: string) => {
 		setSelectedDirection(key);
 		setSelectedSeq(null);
@@ -557,76 +538,83 @@ export default function BusRouteDetailScreen() {
 	const pickVehicle = useCallback((key: string) => {
 		setSelectedVehicleId((current) => (current === key ? null : key));
 	}, []);
+
 	// 서버가 모르는 노선(경기·인천 면허 포함)은 400(invalid)일 때만 찾을 수 없음이다. 오프라인·503은 화면을 지우지 않는다.
-	const notFound = busRouteUnavailable(viewSnapshot);
-	const title =
-		route === null ? "" : t("busDetail.title", { shortName: route.shortName });
+	if (busRouteUnavailable(viewSnapshot)) {
+		return <BusFallback unavailable />;
+	}
+	// 다시 받는 중에는 isError가 풀리므로, 실패한 적이 없을 때만 전체 화면 로딩을 쓴다.
+	if (map === null && mapQuery.errorUpdateCount === 0) {
+		return <BusFallback unavailable={false} />;
+	}
+	const freshness = busFreshnessOf({
+		etaState: view?.etaState ?? null,
+		loading: viewQuery.isPending,
+		running,
+	});
+	const fetchedAt = view?.fetchedAt ?? null;
+	const updatedSeconds =
+		fetchedAt === null
+			? null
+			: Math.max(0, Math.floor((now - fetchedAt) / MS_PER_SEC));
 	return (
-		<View className="flex-1 bg-bg-canvas" style={{ paddingTop: insets.top }}>
-			<TopBar
-				onBack={goBack}
-				title={title}
-				trailing={<FavoriteStar line={line} route={route} />}
-			/>
-			<OfflineNotice className="px-4 pb-2" />
-			{notFound ? (
-				<EmptyState
-					body={t("busDetail.unavailable.body")}
-					title={t("busDetail.unavailable.title")}
-				/>
-			) : (
-				<ScrollView
-					contentContainerStyle={{ paddingBottom: BOTTOM_PADDING }}
-					showsVerticalScrollIndicator={false}
-				>
-					<View className="gap-4 px-4">
-						{route === null ? null : (
-							<View className="flex-row items-center gap-3">
-								<LineBadge
-									mode="bus"
-									name={route.shortName}
-									region="seoul"
-									routeType={route.routeType}
-								/>
-								<AppText className="flex-1" numberOfLines={1} variant="title3">
-									{route.name}
-								</AppText>
-							</View>
-						)}
-						{map === null ? (
-							<AppText className="text-text-secondary" variant="bodyS">
-								{t("busDetail.loading")}
-							</AppText>
-						) : (
-							<RouteMap
-								color={color}
-								map={map}
-								markers={markers}
-								onPressVehicle={pickVehicle}
-								selectedVehicleId={selectedVehicleId}
+		// 지도가 생기면 새 노선 영역으로 카메라를 다시 잡도록 지도 유무로 key를 가른다.
+		<DetailMapScreen
+			camera={camera}
+			favorite={<FavoriteStar line={line} route={route} />}
+			key={map === null ? "no-map" : "map"}
+			mapFailed={mapFailed}
+			overlays={
+				map === null ? null : (
+					<>
+						<RouteLines legs={lines} />
+						{spans.map((span) => (
+							<DirectionArrows
+								fromM={span.fromM}
+								key={span.fromM}
+								shape={map.shape}
+								toM={span.toM}
 							/>
-						)}
-						{model?.selectedVehicle ? (
-							<VehicleSummary selected={model.selectedVehicle} />
-						) : (
-							<Freshness
-								headway={model?.headway ?? null}
-								loading={viewQuery.isPending}
-								running={running}
-								view={view}
-							/>
-						)}
-						<DirectionTabs
-							directions={model?.directions ?? NO_DIRECTIONS}
-							onChange={pickDirection}
-							selected={model?.direction ?? null}
+						))}
+						<VehicleMarkers
+							onPress={pickVehicle}
+							selectedKey={selectedVehicleId}
+							smooth
+							vehicles={markers}
 						/>
-						{model === null ? null : (
-							<Timeline model={model} onSelect={setSelectedSeq} />
-						)}
-					</View>
-				</ScrollView>
-			)}
-		</View>
+					</>
+				)
+			}
+			recenterLabel={t("detailMap.recenterRoute")}
+			sheetBody={
+				<View className="gap-4 px-4">
+					<OfflineNotice />
+					{model?.selectedVehicle ? (
+						<VehicleSummary selected={model.selectedVehicle} />
+					) : null}
+					{freshness.showNotice && !model?.selectedVehicle ? (
+						<InlineNotice body={t("busDetail.notice")} />
+					) : null}
+					<DirectionTabs
+						directions={model?.directions ?? NO_DIRECTIONS}
+						onChange={pickDirection}
+						selected={direction}
+					/>
+					{model === null ? null : (
+						<Timeline model={model} onSelect={setSelectedSeq} />
+					)}
+				</View>
+			}
+			sheetHeader={
+				<RouteHeader
+					direction={direction}
+					freshness={freshness}
+					headway={model?.headway ?? null}
+					route={route}
+					running={running}
+					updatedSeconds={updatedSeconds}
+				/>
+			}
+		/>
 	);
 }

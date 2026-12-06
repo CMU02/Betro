@@ -81,6 +81,8 @@ const BoardDot = memo(function BoardDotView({
 
 export interface RouteLineLeg {
 	alightM: number | null;
+	/** 승차 점을 찍을지. 기본은 찍는다. 승차가 없는 화면(버스 노선 상세의 방향 구간)은 false로 끈다. */
+	boardDot?: boolean;
 	boardM: number | null;
 	/** 진한 선 색. */
 	color: string;
@@ -92,7 +94,7 @@ export interface RouteLineLeg {
 
 /** 구간 하나의 선. 승차~하차 조각은 선과 두 위치가 바뀔 때만 다시 자른다. */
 const LegLine = memo(function LegLineView({ leg }: { leg: RouteLineLeg }) {
-	const { alightM, boardM, color, faintColor, shape } = leg;
+	const { alightM, boardDot = true, boardM, color, faintColor, shape } = leg;
 	const segments = useMemo(
 		() => spanSegments(shape, boardM, alightM),
 		[shape, boardM, alightM]
@@ -111,7 +113,7 @@ const LegLine = memo(function LegLineView({ leg }: { leg: RouteLineLeg }) {
 					zIndex={STRONG_Z_INDEX}
 				/>
 			))}
-			{boardM === null ? null : (
+			{boardM === null || !boardDot ? null : (
 				<BoardDot color={color} distanceM={boardM} shape={shape} />
 			)}
 		</>
@@ -136,7 +138,14 @@ export function RouteLines({ legs }: { legs: readonly RouteLineLeg[] }) {
 export function NearbyLines({
 	paths,
 }: {
-	paths: readonly { color: string; key: string; shape: Shape }[];
+	paths: readonly {
+		color: string;
+		key: string;
+		shape: Shape;
+		/** 기본은 옅은 선 두께. */
+		width?: number;
+		zIndex?: number;
+	}[];
 }) {
 	return (
 		<>
@@ -145,7 +154,8 @@ export function NearbyLines({
 					color={path.color}
 					key={path.key}
 					shape={path.shape}
-					width={FAINT_WIDTH}
+					width={path.width ?? FAINT_WIDTH}
+					zIndex={path.zIndex}
 				/>
 			))}
 		</>

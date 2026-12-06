@@ -1,6 +1,10 @@
 import { describe, expect, it } from "bun:test";
 import type { BusMap, BusSnapshotVehicle } from "@/lib/map/map-client";
-import { busRouteModel, lineVehicles } from "./bus-route-model";
+import {
+	busRouteModel,
+	directionSpansM,
+	lineVehicles,
+} from "./bus-route-model";
 import type { BusRouteViewResponse } from "./detail-client";
 
 const NOW = Date.UTC(2026, 10, 24, 3, 0);
@@ -237,5 +241,66 @@ describe("lineVehicles", () => {
 	it("이 노선 차량만 남긴다", () => {
 		const list = [vehicle("A", 2), vehicle("X", 3, { routeId: "999" })];
 		expect(lineVehicles(map, list).map((entry) => entry.vehId)).toEqual(["A"]);
+	});
+});
+
+describe("directionSpansM", () => {
+	const line = (lngs: number[], names: (string | null)[]): BusMap => ({
+		...map,
+		shape: [
+			[127, 37],
+			[127.01, 37],
+			[127.02, 37],
+			[127.03, 37],
+		],
+		stops: lngs.map((lng, index) => ({
+			...stop(index + 1, names[index] ?? null),
+			lng,
+		})),
+	});
+	const spanMap = line(
+		[127, 127.005, 127.01, 127.02],
+		["강남", "강남", "신사", "신사"]
+	);
+
+	it("splits the line at the first stop of the next direction", () => {
+		const [first] = directionSpansM(spanMap, "강남");
+		const [second] = directionSpansM(spanMap, "신사");
+		expect(first?.fromM).toBe(0);
+		expect(first?.toM).toBeCloseTo(second?.fromM ?? -1, 0);
+		expect(second?.toM).toBeGreaterThan(second?.fromM ?? 0);
+	});
+
+	it("is empty without a direction or for an unknown one", () => {
+		expect(directionSpansM(spanMap, null)).toEqual([]);
+		expect(directionSpansM(spanMap, "없음")).toEqual([]);
+	});
+
+	it("returns every run of a repeated name", () => {
+		const repeated = line([127, 127.01, 127.02, 127.03], ["A", "B", "A", "A"]);
+		const spans = directionSpansM(repeated, "A");
+		expect(spans).toHaveLength(2);
+		expect(spans[1]?.fromM).toBeGreaterThan(spans[0]?.toM ?? 0);
+		expect(directionSpansM(repeated, "B")).toHaveLength(1);
+	});
+
+	it("starts the first named direction at the line start after null stops", () => {
+		const leading = line([127, 127.01, 127.02, 127.03], [null, null, "A", "A"]);
+		expect(directionSpansM(leading, "A")[0]?.fromM).toBe(0);
+	});
+
+	it("drops a run with no length", () => {
+		// 둘째 방향의 첫 정류장이 선 끝에 투영돼 toM이 fromM보다 크지 않다.
+		const flat = line([127, 127.03, 127.03, 127.03], ["A", "B", "B", "B"]);
+		expect(directionSpansM(flat, "B")).toEqual([]);
+	});
+
+	it("keeps the loop seam run that ends before it starts out", () => {
+		// 순환선: 뒤 정류장이 선 시작 쪽으로 돌아와 투영돼 toM <= fromM이면 그 구간은 빠진다.
+		const loop = line([127, 127.02, 127.03, 127.005], ["A", "A", "B", "B"]);
+		const spans = directionSpansM(loop, "B");
+		for (const span of spans) {
+			expect(span.toM).toBeGreaterThan(span.fromM);
+		}
 	});
 });

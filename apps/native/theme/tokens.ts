@@ -81,6 +81,12 @@ export const RADII = {
 export const TOGGLE_KNOB_COLOR = "#ffffff";
 
 /**
+ * 노선색 위에 얹는 흰색(Figma 원시 변수 `--primitive-neutral-0`, 두 테마 같음). 노선 선의 방향 화살표처럼
+ * 클래스가 아니라 색 값을 받는 지도 오버레이에 쓴다. 클래스로 쓸 때는 `text-white`·`bg-white`와 같은 값이다.
+ */
+export const ON_TRANSIT_WHITE = "#ffffff";
+
+/**
  * RN `boxShadow` 값. `floating`은 Figma `Elevation/1 Floating` 효과(검정 18%·28% 두 겹)로,
  * 선택된 세그먼트처럼 면 위에 떠 있는 요소에 쓴다.
  */
