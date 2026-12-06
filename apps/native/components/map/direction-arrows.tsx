@@ -12,7 +12,7 @@ const ARROW_HEAD_RATIO = 2;
 const ARROW_Z_INDEX = 2;
 
 /**
- * 노선 구간 `[fromM, toM]`의 진행 방향 표시. 25%·50%·75% 지점마다 앞뒤 40m 구간 끝에 흰 화살촉을 단다.
+ * 노선 구간 `[fromM, toM]`의 진행 방향 표시. 25%·50%·75% 지점마다 구간의 2%(최소 80m) 길이 선 끝에 흰 화살촉을 단다.
  * 흰색은 테마 모듈의 `ON_TRANSIT_WHITE`다(CSS 변수는 정의되지 않으면 조용히 비어 화살표가 사라진다).
  */
 export const DirectionArrows = memo(function DirectionArrowsView({

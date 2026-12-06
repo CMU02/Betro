@@ -3,7 +3,13 @@ import { useQuery } from "@tanstack/react-query";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import Storage from "expo-sqlite/kv-store";
 import { BusFrontIcon, ChevronLeftIcon, StarIcon } from "lucide-react-native";
-import { useCallback, useMemo, useSyncExternalStore } from "react";
+import {
+	useCallback,
+	useEffect,
+	useMemo,
+	useState,
+	useSyncExternalStore,
+} from "react";
 import { View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useCSSVariable, withUniwind } from "uniwind";
@@ -23,6 +29,7 @@ import { Section } from "@/components/ui/section";
 import { StatusTag } from "@/components/ui/status-tag";
 import { useAppTheme } from "@/contexts/app-theme-context";
 import { fetchStopRoutes, type StopRoutes } from "@/lib/detail/detail-client";
+import { stopFitRegion } from "@/lib/detail/stop-camera";
 import type { StopRouteRow } from "@/lib/detail/stop-model";
 import { useScreenVisible } from "@/lib/detail/use-screen-visible";
 import { useStopLive } from "@/lib/detail/use-stop-live";
@@ -31,6 +38,7 @@ import { favoriteId } from "@/lib/favorites/favorites";
 import { t } from "@/lib/i18n/t";
 import type { MessageKey } from "@/lib/i18n/translate";
 import { createMapRefCache } from "@/lib/map/map-client";
+import type { MapRegion } from "@/lib/map/route-shape";
 import { MAP_REF_STALE_MS } from "@/lib/map/use-map-data";
 import { WATCH_MAX } from "@/lib/map/watch-registry";
 import { usePreferences } from "@/lib/preferences/use-preferences";
@@ -232,9 +240,28 @@ function StopScreen({
 		data,
 		visible
 	);
+	// 다가오는 버스를 처음 받았을 때 한 번만 영역을 정한다(undefined는 아직 정하지 않음, null은 줌 15 그대로).
+	// 버스가 움직일 때마다 카메라를 다시 맞추면 지도가 계속 흔들린다.
+	const [fitRegion, setFitRegion] = useState<MapRegion | null | undefined>(
+		undefined
+	);
+	useEffect(() => {
+		if (fitRegion !== undefined || markers.length === 0) {
+			return;
+		}
+		setFitRegion(
+			stopFitRegion(
+				{ latitude: data.lat, longitude: data.lng },
+				markers.map((marker) => marker.observedPosition)
+			)
+		);
+	}, [data.lat, data.lng, fitRegion, markers]);
 	const camera = useMemo(
-		() => ({ latitude: data.lat, longitude: data.lng, zoom: MAP_ZOOM }),
-		[data.lat, data.lng]
+		() =>
+			fitRegion
+				? { region: fitRegion }
+				: { latitude: data.lat, longitude: data.lng, zoom: MAP_ZOOM },
+		[data.lat, data.lng, fitRegion]
 	);
 	const mapFailed = useMemo(
 		() =>

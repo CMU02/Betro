@@ -9,7 +9,14 @@ import {
 	MapIcon,
 	MapPinIcon,
 } from "lucide-react-native";
-import { type ReactNode, useCallback, useMemo, useRef, useState } from "react";
+import {
+	type ReactNode,
+	useCallback,
+	useEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import { Pressable, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { withUniwind } from "uniwind";
@@ -43,7 +50,7 @@ const FAILED_ICON_SIZE = 32;
 const HERE_ZOOM = 16;
 
 export interface DetailMapScreenProps {
-	/** 처음 위치이자 돌아가기 목표. */
+	/** 처음 위치이자 돌아가기 목표. 나중에 바뀌면 사용자가 지도를 옮기지 않았을 때만 그리로 옮긴다. */
 	camera:
 		| { latitude: number; longitude: number; zoom: number }
 		| { region: MapRegion };
@@ -104,6 +111,22 @@ export function DetailMapScreen({
 			setUserMoved(true);
 		}
 	}, []);
+	// 화면이 처음 카메라를 나중에 바꾸면(예: 정류장 지도가 다가오는 버스를 받은 뒤) 사용자가 지도를 옮기지 않았을 때만 따라간다.
+	const shownCamera = useRef(camera);
+	useEffect(() => {
+		if (shownCamera.current === camera) {
+			return;
+		}
+		shownCamera.current = camera;
+		if (userMoved) {
+			return;
+		}
+		if ("region" in camera) {
+			mapRef.current?.animateRegionTo(camera.region);
+		} else {
+			mapRef.current?.animateCameraTo(camera);
+		}
+	}, [camera, userMoved]);
 	const handleBack = useCallback(() => router.back(), [router]);
 	const handleRecenter = useCallback(() => {
 		if ("region" in camera) {
