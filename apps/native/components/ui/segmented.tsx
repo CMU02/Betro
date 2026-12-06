@@ -11,6 +11,7 @@ import {
 	SEGMENT_SELECTED_LABEL_CLASS,
 	SEGMENTED_CLASS,
 } from "@/components/ui/segmented-style";
+import { useAppTheme } from "@/contexts/app-theme-context";
 import { ELEVATION } from "@/theme/tokens";
 
 export interface SegmentedOption {
@@ -30,14 +31,19 @@ export interface SegmentedProps {
 interface SegmentProps {
 	onChange: (key: string) => void;
 	option: SegmentedOption;
+	/** 고른 칸에 그림자를 줄지. 다크 모드에서만 준다. */
+	raised: boolean;
 	role: "radio" | "tab";
 	selected: boolean;
 }
 
-/** 고른 칸은 `Elevation/1 Floating` 그림자로 떠 있다. */
+/**
+ * 다크 모드에서 고른 칸은 `Elevation/1 Floating` 그림자로 떠 있다.
+ * 라이트 모드는 흰 칸과 회색 바탕의 대비로 충분하고, 그림자가 칸 밖으로 번져 지저분해 보여서 넣지 않는다.
+ */
 const SELECTED_SEGMENT_STYLE = { boxShadow: ELEVATION.floating } as const;
 
-function Segment({ onChange, option, role, selected }: SegmentProps) {
+function Segment({ onChange, option, raised, role, selected }: SegmentProps) {
 	const press = useCallback(() => onChange(option.key), [onChange, option.key]);
 	return (
 		<Pressable
@@ -47,7 +53,7 @@ function Segment({ onChange, option, role, selected }: SegmentProps) {
 			}
 			className={cn(SEGMENT_BASE_CLASS, selected && SEGMENT_SELECTED_CLASS)}
 			onPress={press}
-			style={selected ? SELECTED_SEGMENT_STYLE : undefined}
+			style={selected && raised ? SELECTED_SEGMENT_STYLE : undefined}
 		>
 			<AppText
 				className={
@@ -70,6 +76,7 @@ export function Segmented({
 	role = "tab",
 	value,
 }: SegmentedProps) {
+	const { isDark } = useAppTheme();
 	return (
 		<View
 			accessibilityLabel={accessibilityLabel}
@@ -81,6 +88,7 @@ export function Segmented({
 					key={option.key}
 					onChange={onChange}
 					option={option}
+					raised={isDark}
 					role={role}
 					selected={option.key === value}
 				/>
