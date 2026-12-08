@@ -1,6 +1,6 @@
 import { expect, it } from "bun:test";
 import { cumulativeM } from "./motion";
-import { regionOf, spanSegments, toCoords } from "./route-shape";
+import { arrowSegments, regionOf, spanSegments, toCoords } from "./route-shape";
 
 const LINE: [number, number][] = [
 	[127, 37],
@@ -62,4 +62,60 @@ it("region keeps a minimum size around a single point and is null without points
 		(region?.latitude ?? 0) + (region?.latitudeDelta ?? 0) / 2
 	).toBeCloseTo(37, 6);
 	expect(regionOf([], 0.1)).toBeNull();
+});
+
+it("arrowSegments places three short pieces along the span", () => {
+	const shape: [number, number][] = [
+		[127, 37],
+		[127.02, 37],
+	];
+	const pieces = arrowSegments(shape, 0, 1000);
+	expect(pieces).toHaveLength(3);
+	for (const piece of pieces) {
+		expect(piece.length).toBeGreaterThanOrEqual(2);
+	}
+	expect(arrowSegments(shape, 500, 500)).toHaveLength(0);
+});
+
+it("arrowSegments stays inside a span shorter than 80m", () => {
+	const shape: [number, number][] = [
+		[127, 37],
+		[127.02, 37],
+	];
+	const fromM = 500;
+	const toM = 540;
+	const pieces = arrowSegments(shape, fromM, toM);
+	expect(pieces).toHaveLength(3);
+	const [clipped] = spanSegments(shape, fromM, toM);
+	for (const piece of pieces) {
+		for (const point of piece) {
+			expect(point[0]).toBeGreaterThanOrEqual(clipped?.[0]?.[0] ?? 0);
+			expect(point[0]).toBeLessThanOrEqual(clipped?.at(-1)?.[0] ?? 0);
+		}
+	}
+});
+
+it("arrowSegments grows with a long span so arrows stay visible at route zoom", () => {
+	// 경도 0.4도(약 35.5km) 직선. 화살표 하나는 구간 길이의 2%(앞뒤 1%씩)가 된다.
+	const shape: [number, number][] = [
+		[127, 37],
+		[127.4, 37],
+	];
+	const spanM = cumulativeM(shape).at(-1) ?? 0;
+	const pieces = arrowSegments(shape, 0, spanM);
+	expect(pieces).toHaveLength(3);
+	for (const piece of pieces) {
+		const pieceM = cumulativeM(piece).at(-1) ?? 0;
+		expect(pieceM).toBeCloseTo(spanM * 0.02, -1);
+	}
+});
+
+it("arrowSegments keeps the 80m floor on a short span", () => {
+	const shape: [number, number][] = [
+		[127, 37],
+		[127.02, 37],
+	];
+	for (const piece of arrowSegments(shape, 0, 1000)) {
+		expect(cumulativeM(piece).at(-1) ?? 0).toBeCloseTo(80, 0);
+	}
 });

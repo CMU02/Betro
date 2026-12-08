@@ -105,3 +105,44 @@ export function regionOf(
 		longitudeDelta,
 	};
 }
+
+/** 노선 구간 `[fromM, toM]` 위에 방향 화살표를 놓는 지점(구간 길이 비율). */
+const ARROW_FRACTIONS = [0.25, 0.5, 0.75] as const;
+/** 화살표 한 개가 덮는 앞뒤 길이의 최소값(m). 짧은 구간에서 쓴다. */
+const ARROW_MIN_HALF_LENGTH_M = 40;
+/**
+ * 화살표 앞뒤 길이를 구간 길이에 대한 비율로 잡는다. 노선 화면은 노선 전체가 들어오는 줌으로 열려서,
+ * 고정 길이(80m)면 몇 pt밖에 안 돼 화살촉만 점처럼 남는다. 구간의 2%면 노선 줌에서도 화살표로 읽힌다.
+ */
+const ARROW_HALF_LENGTH_RATIO = 0.01;
+
+/**
+ * 구간의 25%·50%·75% 지점마다 짧은 선을 잘라 낸다. 길이는 구간의 2%(최소 80m)다.
+ * 진행 방향은 선의 방향이다.
+ */
+export function arrowSegments(
+	shape: readonly LngLat[],
+	fromM: number,
+	toM: number
+): LngLat[][] {
+	const segments: LngLat[][] = [];
+	if (toM <= fromM) {
+		return segments;
+	}
+	const halfLengthM = Math.max(
+		ARROW_MIN_HALF_LENGTH_M,
+		(toM - fromM) * ARROW_HALF_LENGTH_RATIO
+	);
+	for (const fraction of ARROW_FRACTIONS) {
+		const center = fromM + (toM - fromM) * fraction;
+		const [piece] = spanSegments(
+			shape,
+			Math.max(0, fromM, center - halfLengthM),
+			Math.min(toM, center + halfLengthM)
+		);
+		if (piece !== undefined) {
+			segments.push(piece);
+		}
+	}
+	return segments;
+}

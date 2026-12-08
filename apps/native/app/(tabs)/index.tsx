@@ -38,7 +38,7 @@ import { t } from "@/lib/i18n/t";
 import { nearestApproachingPoint } from "@/lib/map/camera-region";
 import { lineColor } from "@/lib/map/line-color";
 import { estimatedBoardNotice, routeOptionLabel } from "@/lib/map/map-labels";
-import { mapThemeProps } from "@/lib/map/map-theme";
+import { nearbyMarkers } from "@/lib/map/nearby-markers";
 import { type MapRegion, regionOf, spanSegments } from "@/lib/map/route-shape";
 import { isScheduledVehicleId } from "@/lib/map/scheduled-trains";
 import {
@@ -57,12 +57,9 @@ import {
 	type RenderVehicle,
 	useMapData,
 } from "@/lib/map/use-map-data";
+import { useMapTheme } from "@/lib/map/use-map-theme";
 import { useMapVisible } from "@/lib/map/use-map-visible";
-import {
-	type NearbyPath,
-	type NearbyTrain,
-	useNearbyTrains,
-} from "@/lib/map/use-nearby-trains";
+import { type NearbyPath, useNearbyTrains } from "@/lib/map/use-nearby-trains";
 import { appPlaces } from "@/lib/places/app-places";
 import { badgeOf } from "@/lib/places/place-card-model";
 import type { BusMetaMap, Place } from "@/lib/places/places";
@@ -196,20 +193,6 @@ function routeMarkers(
 			shape: track.shape,
 		}));
 	});
-}
-
-function nearbyMarkers(
-	trains: readonly NearbyTrain[],
-	mode: ThemeMode
-): MarkerVehicle[] {
-	return trains.map((train) => ({
-		color: lineColor({ line: train.line, mode: "subway", name: "" }, mode),
-		key: train.id,
-		kind: "subway",
-		motion: train.motion,
-		observedPosition: train.observedPosition,
-		shape: train.shape,
-	}));
 }
 
 function nearbyPathsOf(
@@ -618,6 +601,7 @@ function useBottomOverlay(): number {
  */
 export default function MapTab() {
 	const { isDark } = useAppTheme();
+	const mapTheme = useMapTheme();
 	const themeMode: ThemeMode = isDark ? "dark" : "light";
 	const [preferences] = usePreferences();
 	const insets = useSafeAreaInsets();
@@ -756,7 +740,7 @@ export default function MapTab() {
 				isShowZoomControls={false}
 				locale="ko"
 				mapPadding={mapPadding}
-				{...mapThemeProps(isDark)}
+				{...mapTheme}
 				onCameraChanged={cameraChanged}
 				onInitialized={ready}
 				onTapMap={tapMap}

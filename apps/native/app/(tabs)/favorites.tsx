@@ -50,7 +50,7 @@ import {
 import { t } from "@/lib/i18n/t";
 import type { MessageKey } from "@/lib/i18n/translate";
 import type { SubwayMap } from "@/lib/map/map-client";
-import { loadRefMap, MAP_REF_STALE_MS } from "@/lib/map/use-map-data";
+import { subwayRefMapQuery } from "@/lib/map/use-map-data";
 import { appPlaces } from "@/lib/places/app-places";
 import type { Place } from "@/lib/places/places";
 import { usePlaces } from "@/lib/places/use-places";
@@ -103,11 +103,7 @@ function uniqueLines(list: readonly Favorite[]): string[] {
 /** 역 카드의 방면 글자에 쓰는 노선 지도. 상세 화면과 같은 참조 캐시를 쓴다. */
 function useLineMaps(lines: string[]): Record<string, SubwayMap> {
 	const queries = useQueries({
-		queries: lines.map((line) => ({
-			queryFn: () => loadRefMap({ line, mode: "subway" }),
-			queryKey: ["station-line-map", line],
-			staleTime: MAP_REF_STALE_MS,
-		})),
+		queries: lines.map((line) => subwayRefMapQuery(line)),
 	});
 	const signature = queries.map((query) => query.dataUpdatedAt).join(",");
 	// biome-ignore lint/correctness/useExhaustiveDependencies: 지도 응답이 바뀔 때만(dataUpdatedAt) 다시 만든다.

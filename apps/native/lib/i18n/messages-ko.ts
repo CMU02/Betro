@@ -15,14 +15,14 @@ export const ko = {
 		loading: "노선 정보를 불러오는 중이에요",
 		lowFloor: "저상",
 		nextStop: "다음 정류장",
-		notice: "버스 위치는 실시간으로 갱신돼요",
+		notice: "버스 위치는 실시간 위치 사이를 노선을 따라 이어서 보여 줘요",
 		route: "운행 경로",
 		running: "{n}대 운행 중",
-		title: "{shortName}번",
 		unavailable: {
 			body: "검색에서 다시 찾아 주세요",
 			title: "찾을 수 없는 노선이에요",
 		},
+		updated: "{seconds}초 전 갱신",
 	},
 	common: {
 		back: "뒤로",
@@ -188,6 +188,22 @@ export const ko = {
 			},
 		},
 		title: "데이터 출처",
+	},
+	/** 역·정류장·노선 상세의 지도 */
+	detailMap: {
+		mapFailed: {
+			body: "도착 정보는 아래에서 계속 볼 수 있어요",
+			title: "지도를 불러오지 못했어요",
+		},
+		myLocation: "내 위치",
+		recenterRoute: "노선 전체 보기",
+		recenterStation: "역으로 돌아가기",
+		recenterStop: "정류장으로 돌아가기",
+	},
+	/** 역·정류장·노선 상세의 아래 시트 */
+	detailSheet: {
+		collapse: "시트 접기",
+		expand: "시트 펼치기",
 	},
 	errorBoundary: {
 		body: "잠시 후 다시 시도해 주세요.",
@@ -726,8 +742,9 @@ export const ko = {
 	},
 	/** 08 역 상세 */
 	stationDetail: {
-		arrivals: "{line} 도착 정보",
 		direction: "{name} 방면",
+		ended: "오늘 운행이 끝났어요",
+		endedBody: "내일 첫차 {first}",
 		favorite: "즐겨찾기",
 		favoriteRemove: "즐겨찾기 해제",
 		first: "첫차",
@@ -745,6 +762,7 @@ export const ko = {
 			body: "인터넷 연결을 확인하고 다시 시도해 주세요",
 			title: "도착 정보를 불러오지 못했어요",
 		},
+		updated: "{seconds}초 전 갱신",
 	},
 	/** 08 정류장 상세 */
 	stopDetail: {
@@ -753,13 +771,14 @@ export const ko = {
 		favoriteRemove: "즐겨찾기 해제",
 		loading: "노선 정보를 불러오는 중이에요",
 		noRoutes: "지나는 노선 정보가 없어요",
-		notice: "버스 노선을 누르면 실시간 도착을 볼 수 있어요",
+		notice: "실시간 도착은 노선 최대 6개까지 보여 드려요",
 		retry: "다시 시도",
 		routes: "지나는 노선",
 		unavailable: {
 			body: "인터넷 연결을 확인하고 다시 시도해 주세요",
 			title: "노선 정보를 불러오지 못했어요",
 		},
+		updated: "{seconds}초 전 갱신",
 	},
 	tabs: {
 		commute: "출퇴근",
